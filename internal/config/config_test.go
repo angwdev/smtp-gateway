@@ -44,7 +44,7 @@ func TestLoadTrimsQuotedOIDCValues(t *testing.T) {
 
 func setEnv(t *testing.T, env map[string]string) {
 	t.Helper()
-	for _, k := range []string{"WEB_ADDR", "SMTP_SUBMISSION_ADDR", "SMTP_SMTPS_ADDR", "WEB_TRUSTED_PROXIES", "LOG_MESSAGE_CONTENT", "TLS_SOURCE"} {
+	for _, k := range []string{"WEB_ADDR", "SMTP_SUBMISSION_ADDR", "SMTP_SMTPS_ADDR", "WEB_TRUSTED_PROXIES", "LOG_MESSAGE_CONTENT", "TLS_SOURCE", "MCP_AUTH", "MCP_OAUTH_SCOPE"} {
 		t.Setenv(k, "")
 		os.Unsetenv(k) //nolint:errcheck // restored by t.Setenv's cleanup
 	}
@@ -102,6 +102,35 @@ func TestLoadV2Settings(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.check(t, c)
+		})
+	}
+}
+
+func TestMCPAuth(t *testing.T) {
+	for in, want := range map[string]string{"token, OAuth": "token,oauth", "oauth": "oauth", "": ""} {
+		setEnv(t, map[string]string{"MCP_AUTH": in})
+		c, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(c.MCPAuth, ","); got != want {
+			t.Errorf("MCP_AUTH=%q gives %q, want %q", in, got, want)
+		}
+	}
+	setEnv(t, nil)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(c.MCPAuth, ",") != "token" || c.MCPOAuthScope != "read" || c.MCPURL() != "https://panel.example.com/mcp" {
+		t.Errorf("defaults: %q %q %q", c.MCPAuth, c.MCPOAuthScope, c.MCPURL())
+	}
+	for key, bad := range map[string]string{"MCP_AUTH": "token,basic", "MCP_OAUTH_SCOPE": "admin"} {
+		t.Run(key, func(t *testing.T) {
+			setEnv(t, map[string]string{key: bad})
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), key) {
+				t.Errorf("%s=%s: got %v", key, bad, err)
+			}
 		})
 	}
 }

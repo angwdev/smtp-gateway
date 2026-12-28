@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
 
+import { realSpec } from '../src/test/spec';
+
 import type {
   AuditEvent, Credential, Message, MessageDetail, Overview, Session, Token,
 } from '../src/api/types';
@@ -37,6 +39,7 @@ export const OVERVIEW: Overview = {
     acme: { renewing: false, ari: true, next_check: '2026-11-18T00:00:00Z', last_error: '' },
   },
   client_settings: { hostname: 'smtp.example.com', submission_port: '587', smtps_port: '465' },
+  mcp: { auth: ['token', 'oauth'], oauth_scope: 'write' },
   version: '0.2.0',
 };
 
@@ -166,6 +169,8 @@ export const TOKENS: Token[] = [
   { id: 3, name: 'old-deploy-hook', hint: 'z7Lp', scope: 'write', created_at: '2026-08-01T00:00:00Z', created_by: 'ana@example.com', expires_at: null, last_used_at: '2026-09-01T00:00:00Z', last_used_ip: '203.0.113.32', revoked_at: '2026-10-01T00:00:00Z' },
 ];
 
+const SPEC = realSpec();
+
 export interface MockOverrides { empty?: boolean }
 
 function page1<T extends { id: number }>(items: T[], before?: number, limit = 50): { items: T[]; next_before: number | null } {
@@ -235,6 +240,8 @@ export async function mockApi(page: Page, overrides: MockOverrides = {}): Promis
       const before = url.searchParams.get('before');
       return json(200, page1(filtered, before ? Number(before) : undefined));
     }
+
+    if (path === '/openapi.json') return json(200, SPEC);
 
     if (path === '/tokens' && method === 'GET') return json(200, { items: empty ? [] : TOKENS });
     if (path === '/tokens' && method === 'POST') return json(201, { token: { ...must(TOKENS[0], 'TOKENS[0]'), id: 99, name: 'new-token' }, secret: 'sgw-fixture-token-secret' });

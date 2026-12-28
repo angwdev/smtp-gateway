@@ -97,6 +97,7 @@ const ROUTES: RouteCase[] = [
   { path: '/logins/11', heading: 'nextcloud' },
   { path: '/audit', heading: 'Audit' },
   { path: '/tokens', heading: 'API tokens' },
+  { path: '/docs', heading: 'API docs' },
 ];
 
 for (const viewport of VIEWPORTS) {
@@ -120,7 +121,7 @@ for (const viewport of VIEWPORTS) {
           expect(cspMessages, `CSP violations on ${route.path}: ${cspMessages.join('; ')}`).toEqual([]);
 
           await page.evaluate(() => document.fonts.ready);
-          const fontLoaded = await page.evaluate(() => document.fonts.check('16px "Atkinson Hyperlegible Next Variable"'));
+          const fontLoaded = await page.evaluate(() => document.fonts.check('16px "Atkinson Hyperlegible Next Variable"', 'Overview'));
           expect(fontLoaded, `font not loaded on ${route.path}`).toBe(true);
         });
       }

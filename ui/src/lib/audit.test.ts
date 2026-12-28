@@ -34,7 +34,7 @@ describe('describeEvent', () => {
     ['credential.delete', { target_label: 'nextcloud' }, 'deleted login nextcloud'],
     ['token.create', { target_label: 'grafana' }, 'created API token grafana'],
     ['token.revoke', { target_label: 'grafana' }, 'revoked API token grafana'],
-    ['token.auth_failed', {}, 'sent an API token that was not accepted'],
+    ['token.auth_failed', {}, 'sent a token that was not accepted'],
     ['certificate.renew', {}, 'asked for a certificate renewal'],
     ['upstream.test', {}, 'tested the connection to the upstream server'],
     ['smtp.auth_failed', { target_label: 'nextcloud' }, 'failed to sign in over SMTP as nextcloud'],

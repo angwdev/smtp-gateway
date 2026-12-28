@@ -7,7 +7,6 @@ import (
 
 	appmsg "github.com/angwdev/smtp-gateway/internal/application/message"
 	"github.com/angwdev/smtp-gateway/internal/domain/message"
-	"github.com/angwdev/smtp-gateway/internal/domain/shared"
 	"github.com/angwdev/smtp-gateway/internal/interfaces/http/middleware"
 )
 
@@ -26,7 +25,7 @@ func (h *MessageHandler) List(c *gin.Context) {
 	}
 	status := message.Status(c.Query("status"))
 	if status != "" && !status.Valid() {
-		middleware.Fail(c, shared.Invalid("status", "Use sent, failed or rejected."))
+		middleware.Fail(c, errMessageStatus)
 		return
 	}
 	from, err := queryTime(c, "from")

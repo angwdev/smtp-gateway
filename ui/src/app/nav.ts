@@ -1,3 +1,4 @@
+import DocsIcon from '@mui/icons-material/ArticleOutlined';
 import HistoryIcon from '@mui/icons-material/HistoryOutlined';
 import KeyIcon from '@mui/icons-material/KeyOutlined';
 import MailIcon from '@mui/icons-material/MailOutlined';
@@ -14,13 +15,14 @@ export const NAV: NavItem[] = [
   { to: '/messages', label: 'Messages', icon: MailIcon, where: 'both' },
   { to: '/audit', label: 'Audit', icon: HistoryIcon, where: 'both' },
   { to: '/tokens', label: 'API tokens', icon: TokenIcon, where: 'rail' },
+  { to: '/docs', label: 'API docs', icon: DocsIcon, where: 'rail' },
   { to: '/more', label: 'More', icon: MoreIcon, where: 'tabs' },
 ];
 
 // "/" is active only on itself; every other item is active on its subtree.
-// The More tab also owns /tokens, which has no tab of its own.
+// The More tab also owns the pages that have no tab of their own.
 export function isActive(item: NavItem, pathname: string): boolean {
   if (item.to === '/') return pathname === '/';
-  if (item.to === '/more' && pathname.startsWith('/tokens')) return true;
+  if (item.to === '/more' && (pathname.startsWith('/tokens') || pathname.startsWith('/docs'))) return true;
   return pathname === item.to || pathname.startsWith(`${item.to}/`);
 }

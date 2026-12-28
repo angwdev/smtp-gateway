@@ -8,6 +8,17 @@ export function formatDateTime(iso: string): string {
   return dayjs(iso).format('D MMM YYYY, HH:mm');
 }
 
+// For something that happens on a day, such as an expiry.
+export function formatDate(iso: string): string {
+  return dayjs(iso).format('D MMM YYYY');
+}
+
+export function formatDaysLeft(days: number): string {
+  if (days < 0) return 'expired';
+  if (days === 0) return 'less than a day left';
+  return `${days.toLocaleString('en-US')} day${days === 1 ? '' : 's'} left`;
+}
+
 // Compact time for log rows: today shows the time, this year the day, older the date.
 export function formatTime(iso: string): string {
   const then = dayjs(iso);

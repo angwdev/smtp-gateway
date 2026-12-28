@@ -22,6 +22,12 @@ export function More() {
             <ChevronRightIcon aria-hidden />
           </Link>
         </li>
+        <li className="border-b border-hairline">
+          <Link to="/docs" className="flex min-h-14 items-center justify-between gap-3 py-3">
+            API docs
+            <ChevronRightIcon aria-hidden />
+          </Link>
+        </li>
         <li className="flex min-h-14 items-center justify-between gap-3 border-b border-hairline py-3">
           Theme
           <ThemeSwitch />
@@ -32,12 +38,6 @@ export function More() {
             <p className="text-ink2">{session.data.user.name} · {session.data.user.email}</p>
           </li>
         )}
-        <li className="border-b border-hairline">
-          <a href="/api/v1/openapi.yaml" className="flex min-h-14 items-center justify-between gap-3 py-3">
-            API reference (OpenAPI)
-            <ChevronRightIcon aria-hidden />
-          </a>
-        </li>
       </ul>
       <Button variant="outlined" className="mt-4 w-full" onClick={signOutAction.signOut} disabled={signOutAction.isPending}>
         Sign out

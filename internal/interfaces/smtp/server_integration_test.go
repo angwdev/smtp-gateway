@@ -342,6 +342,34 @@ func TestSenderPolicy(t *testing.T) {
 	}
 }
 
+// A restricted login must not reach the upstream with a From header the
+// policy never saw, whatever stops the header parser before it.
+func TestSenderPolicyRefusesHiddenFrom(t *testing.T) {
+	const spoofed = "From: ceo@example.com\r\n"
+	hidden := map[string]string{
+		"after a malformed line":       "Subject: x\r\nnot a header\r\n" + spoofed + "\r\nbody\r\n",
+		"space before the colon":       "Subject: x\r\nFrom : ceo@example.com\r\n\r\nbody\r\n",
+		"beyond the header size limit": "Subject: x\r\n" + strings.Repeat("X-Pad: "+strings.Repeat("a", 900)+"\r\n", 75) + spoofed + "\r\nbody\r\n",
+	}
+	for name, body := range hidden {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, nil, appmsg.ContentHeaders)
+			pass := h.cred("alerts", []string{"alerts@example.com"}, 0)
+			c, err := h.dial("alerts", pass)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			if err := send(c, "alerts@example.com", []string{"x@dest.test"}, body); code(err) != 550 {
+				t.Fatalf("want 550, got %v", err)
+			}
+			if n := len(h.up.received()); n != 0 {
+				t.Fatalf("upstream got %d messages, want 0", n)
+			}
+		})
+	}
+}
+
 func TestRateLimit(t *testing.T) {
 	h := newHarness(t, nil, appmsg.ContentHeaders)
 	pass := h.cred("limited", nil, 2)

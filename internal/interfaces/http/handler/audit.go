@@ -7,7 +7,6 @@ import (
 
 	appaudit "github.com/angwdev/smtp-gateway/internal/application/audit"
 	"github.com/angwdev/smtp-gateway/internal/domain/audit"
-	"github.com/angwdev/smtp-gateway/internal/domain/shared"
 	"github.com/angwdev/smtp-gateway/internal/interfaces/http/middleware"
 )
 
@@ -20,10 +19,8 @@ func NewAuditHandler(uc *appaudit.Queries) *AuditHandler { return &AuditHandler{
 // List handles GET /audit.
 func (h *AuditHandler) List(c *gin.Context) {
 	result := audit.Result(c.Query("result"))
-	switch result {
-	case "", audit.ResultOK, audit.ResultDenied, audit.ResultError:
-	default:
-		middleware.Fail(c, shared.Invalid("result", "Use ok, denied or error."))
+	if !validResult(result) {
+		middleware.Fail(c, errAuditResult)
 		return
 	}
 	from, err := queryTime(c, "from")

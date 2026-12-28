@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"time"
@@ -80,6 +81,13 @@ type clientSettingsResponse struct {
 	SMTPSPort      string `json:"smtps_port"`
 }
 
+// mcpResponse says how an assistant may sign in; an empty auth means the
+// endpoint is off.
+type mcpResponse struct {
+	Auth       []string `json:"auth"`
+	OAuthScope string   `json:"oauth_scope"`
+}
+
 // OverviewResponse is the API view of the overview screen.
 type OverviewResponse struct {
 	Counts24h      map[string]int             `json:"counts_24h"`
@@ -88,6 +96,7 @@ type OverviewResponse struct {
 	Upstream       upstreamResponse           `json:"upstream"`
 	Certificate    certificateResponse        `json:"certificate"`
 	ClientSettings clientSettingsResponse     `json:"client_settings"`
+	MCP            mcpResponse                `json:"mcp"`
 	Version        string                     `json:"version"`
 }
 
@@ -143,15 +152,23 @@ func (h *OverviewHandler) certView() certificateResponse {
 
 // Get handles GET /overview.
 func (h *OverviewHandler) Get(c *gin.Context) {
-	ov, err := h.msgs.Overview(c.Request.Context())
+	resp, err := h.build(c.Request.Context())
 	if err != nil {
 		middleware.Fail(c, err)
 		return
 	}
-	creds, err := h.creds.List(c.Request.Context())
+	c.JSON(http.StatusOK, resp)
+}
+
+// build collects the overview for the API and for the MCP tool.
+func (h *OverviewHandler) build(ctx context.Context) (*OverviewResponse, error) {
+	ov, err := h.msgs.Overview(ctx)
 	if err != nil {
-		middleware.Fail(c, err)
-		return
+		return nil, err
+	}
+	creds, err := h.creds.List(ctx)
+	if err != nil {
+		return nil, err
 	}
 	active := 0
 	for _, cred := range creds {
@@ -164,7 +181,7 @@ func (h *OverviewHandler) Get(c *gin.Context) {
 		series = append(series, hourCountResponse{Hour: s.Hour.UTC(), Sent: s.Sent, Failed: s.Failed, Rejected: s.Rejected})
 	}
 	uc := h.upstream.Config()
-	c.JSON(http.StatusOK, OverviewResponse{
+	return &OverviewResponse{
 		Counts24h: map[string]int{
 			"sent": ov.Counts[message.StatusSent], "failed": ov.Counts[message.StatusFailed], "rejected": ov.Counts[message.StatusRejected],
 		},
@@ -175,6 +192,7 @@ func (h *OverviewHandler) Get(c *gin.Context) {
 		ClientSettings: clientSettingsResponse{
 			Hostname: h.cfg.Hostname, SubmissionPort: h.cfg.PublicSubmissionPort, SMTPSPort: h.cfg.PublicSMTPSPort,
 		},
+		MCP:     mcpResponse{Auth: append([]string{}, h.cfg.MCPAuth...), OAuthScope: h.cfg.MCPOAuthScope},
 		Version: h.version,
-	})
+	}, nil
 }

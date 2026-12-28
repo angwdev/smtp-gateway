@@ -2,7 +2,7 @@
 # Both build stages run natively and cross-compile (pure Go, no cgo), so
 # multi-arch images build fast without QEMU.
 
-FROM --platform=$BUILDPLATFORM oven/bun:1.3.14-alpine AS ui
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine AS ui
 WORKDIR /ui
 COPY ui/package.json ui/bun.lock ./
 RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile

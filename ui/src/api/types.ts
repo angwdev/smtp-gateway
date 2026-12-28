@@ -121,6 +121,7 @@ export interface Overview {
     acme: { renewing: boolean; ari: boolean; next_check: string | null; last_error: string } | null;
   };
   client_settings: { hostname: string; submission_port: string; smtps_port: string };
+  mcp: { auth: ('token' | 'oauth')[]; oauth_scope: 'read' | 'write' };
   version: string;
 }
 export interface UpstreamTest { ok: boolean; message: string; duration_ms: number }

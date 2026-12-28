@@ -48,7 +48,7 @@ export function Shell() {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-dvh bg-paper text-ink lg:grid lg:grid-cols-[232px_1fr]">
+    <div className="min-h-dvh bg-paper text-ink lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:bg-sheet focus:px-3 focus:py-2"
@@ -86,7 +86,7 @@ export function Shell() {
           <span className="text-lg font-semibold">SMTP Gateway</span>
         </header>
 
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1120px] px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-12">
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1120px] px-4 pb-24 outline-none pt-6 sm:px-6 lg:px-8 lg:pb-12">
           {signOutAction.error && (
             <Notice kind="error" className="mb-6">{signOutAction.error.message}</Notice>
           )}
