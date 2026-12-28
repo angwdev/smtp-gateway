@@ -28,6 +28,12 @@ export function More() {
             <ChevronRightIcon aria-hidden />
           </Link>
         </li>
+        <li className="border-b border-hairline">
+          <Link to="/mcp-docs" className="flex min-h-14 items-center justify-between gap-3 py-3">
+            MCP docs
+            <ChevronRightIcon aria-hidden />
+          </Link>
+        </li>
         <li className="flex min-h-14 items-center justify-between gap-3 border-b border-hairline py-3">
           Theme
           <ThemeSwitch />

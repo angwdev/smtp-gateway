@@ -84,6 +84,50 @@ func TestAPITokenRepository(t *testing.T) {
 	})
 }
 
+func TestAgentTokens(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	tokens, creds := NewAPITokenRepository(db), NewCredentialRepository(db)
+	login, _ := mustCredential(t, creds, "agent@example.com")
+
+	create := func(name string, change func(*apitoken.Token)) *apitoken.Token {
+		tok, _, err := apitoken.New(name, apitoken.ScopeRead, nil, "test", t0)
+		require.NoError(t, err)
+		change(tok)
+		require.NoError(t, tokens.Create(ctx, tok))
+		return tok
+	}
+	find := func(tok *apitoken.Token) *apitoken.Token {
+		got, err := tokens.FindByHash(ctx, tok.Hash)
+		require.NoError(t, err)
+		return got
+	}
+	child := func(name string, parent *apitoken.Token, expires time.Time) *apitoken.Token {
+		return create(name, func(tok *apitoken.Token) { tok.ParentID, tok.ExpiresAt = &parent.ID, &expires })
+	}
+	agent := create("agent", func(tok *apitoken.Token) { tok.CredentialID, tok.CanCreateTokens = &login.ID, true })
+	got := find(agent)
+	require.NotNil(t, got.CredentialID)
+	assert.Equal(t, login.ID, *got.CredentialID)
+	assert.True(t, got.CanCreateTokens)
+
+	other := create("other", func(*apitoken.Token) {})
+	live, foreign := child("live", agent, t0.Add(time.Hour)), child("foreign", other, t0.Add(-time.Hour))
+	old := child("old", agent, t0.Add(-time.Hour))
+	assert.Equal(t, agent.ID, *find(live).ParentID)
+	require.NoError(t, tokens.DeleteExpiredChildren(ctx, agent.ID, t0))
+	_, err := tokens.FindByHash(ctx, old.Hash)
+	require.ErrorIs(t, err, shared.ErrNotFound)
+
+	require.NoError(t, creds.Delete(ctx, login.ID))
+	assert.Nil(t, find(agent).CredentialID, "without its login the token cannot send")
+
+	require.NoError(t, tokens.Revoke(ctx, agent.ID, t0))
+	assert.NotNil(t, find(live).RevokedAt, "a revoked token takes those it created with it")
+	assert.Nil(t, find(foreign).RevokedAt)
+	assert.Nil(t, find(other).RevokedAt)
+}
+
 func TestAPITokenRepositoryDatabaseFailures(t *testing.T) {
 	ctx := context.Background()
 	db := newTestDB(t)
@@ -105,6 +149,8 @@ func TestAPITokenRepositoryDatabaseFailures(t *testing.T) {
 	err = repo.Revoke(ctx, tok.ID, t0)
 	assert.Error(t, err)
 	assert.NotErrorIs(t, err, shared.ErrNotFound)
+
+	assert.Error(t, repo.DeleteExpiredChildren(ctx, tok.ID, t0))
 
 	err = repo.Touch(ctx, tok.ID, "203.0.113.9", t0)
 	assert.Error(t, err)

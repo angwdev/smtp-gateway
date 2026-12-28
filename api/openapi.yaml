@@ -31,7 +31,7 @@ tags:
   - name: Gateway
     description: The state of the gateway, its upstream server and its certificate.
   - name: Tokens
-    description: API tokens. Managed by a signed-in person only, so a leaked token cannot make another.
+    description: API tokens. Managed by a signed-in person only. An AI agent can be allowed to create short-lived ones over MCP.
   - name: Session
     description: Who is making the request.
 paths:
@@ -253,6 +253,21 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/RateLimited" }
+  /mcp/tools:
+    get:
+      operationId: listMcpTools
+      tags: [Gateway]
+      summary: List the MCP tools
+      description: Every tool an AI assistant can be given at /mcp, with the access it needs. Tools are called there, not here.
+      x-scope: read
+      responses:
+        "200":
+          description: The tools
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpToolList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /openapi.json:
     get:
       operationId: getOpenAPI
@@ -287,7 +302,7 @@ paths:
       operationId: createToken
       tags: [Tokens]
       summary: Create an API token
-      description: The answer holds the token. It is shown this once and cannot be read again.
+      description: The answer holds the token. It is shown this once and cannot be read again. With email, a login for that address is created too.
       x-scope: session
       security: [{ cookie: [] }]
       requestBody:
@@ -456,12 +471,13 @@ components:
             headers_truncated: { type: boolean, description: true when only the first 16 KB were stored }
     Credential:
       type: object
-      required: [id, username, description, allowed_senders, rate_per_hour, enabled, created_at, created_by, updated_at, last_used_at, last_used_ip, sent_count]
+      required: [id, username, description, allowed_senders, allowed_recipients, rate_per_hour, enabled, created_at, created_by, updated_at, last_used_at, last_used_ip, sent_count]
       properties:
         id: { type: integer }
         username: { type: string }
         description: { type: string }
         allowed_senders: { type: array, items: { type: string }, description: Empty means any sender }
+        allowed_recipients: { type: array, items: { type: string }, description: Empty means anyone }
         rate_per_hour: { type: integer, description: 0 means no limit }
         enabled: { type: boolean }
         created_at: { type: string, format: date-time }
@@ -482,6 +498,7 @@ components:
         username: { type: string, examples: [nextcloud] }
         description: { type: string, examples: [File sync] }
         allowed_senders: { type: array, items: { type: string }, description: "Addresses, @domains or patterns such as @*.example.com; empty means any", examples: [["@example.com"]] }
+        allowed_recipients: { type: array, items: { type: string }, description: "Who the login may write to, in the same form; empty means anyone" }
         rate_per_hour: { type: integer, default: 0, description: 0 means no limit }
         enabled: { type: boolean, default: true }
     CredentialPatch:
@@ -489,6 +506,7 @@ components:
       properties:
         description: { type: string }
         allowed_senders: { type: array, items: { type: string } }
+        allowed_recipients: { type: array, items: { type: string } }
         rate_per_hour: { type: integer }
         enabled: { type: boolean, examples: [false] }
     CredentialSecret:
@@ -531,7 +549,7 @@ components:
         next_before: { type: [integer, "null"] }
     Token:
       type: object
-      required: [id, name, hint, scope, created_at, created_by, expires_at, last_used_at, last_used_ip, revoked_at]
+      required: [id, name, hint, scope, created_at, created_by, expires_at, last_used_at, last_used_ip, revoked_at, credential_id, can_create_tokens]
       properties:
         id: { type: integer }
         name: { type: string }
@@ -543,6 +561,8 @@ components:
         last_used_at: { type: [string, "null"], format: date-time }
         last_used_ip: { type: string }
         revoked_at: { type: [string, "null"], format: date-time }
+        credential_id: { type: [integer, "null"], description: The login the token sends email with }
+        can_create_tokens: { type: boolean, description: May create read-only tokens that expire within 24 hours }
     TokenList:
       type: object
       required: [items]
@@ -555,6 +575,30 @@ components:
         name: { type: string, examples: [grafana] }
         scope: { type: string, enum: [read, write] }
         expires_at: { type: [string, "null"], format: date-time, description: Leave out for a token that does not expire }
+        email: { $ref: "#/components/schemas/TokenEmail" }
+        can_create_tokens: { type: boolean, default: false, description: "Lets an AI agent create read-only tokens that expire within 24 hours; needs the scope read" }
+    TokenEmail:
+      type: object
+      description: "Gives an AI agent its own address to send from; needs the scope read"
+      required: [address, recipients, rate_per_hour]
+      properties:
+        address: { type: string, description: A login with this name is created }
+        recipients: { type: array, items: { type: string }, description: "Addresses or @domains it may write to; * means anyone" }
+        rate_per_hour: { type: integer, description: "Emails per hour, at least 1" }
+    McpTool:
+      type: object
+      required: [name, title, description, access, input_schema]
+      properties:
+        name: { type: string }
+        title: { type: string }
+        description: { type: string }
+        access: { type: string, enum: [read, write, send_email, create_tokens], description: What a token needs before it sees the tool }
+        input_schema: { type: object, description: JSON Schema of the arguments }
+    McpToolList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/McpTool" } }
     TokenSecret:
       type: object
       required: [token, secret]

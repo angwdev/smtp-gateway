@@ -13,4 +13,7 @@ type CreateCommand struct {
 	Scope     domain.Scope
 	ExpiresAt *time.Time
 	CreatedBy string
+
+	CredentialID    *int64 // the login it may send email with
+	CanCreateTokens bool
 }

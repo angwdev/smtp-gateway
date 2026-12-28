@@ -29,13 +29,13 @@ func TestSenderAllowed(t *testing.T) {
 		{[]string{"@b.test"}, "no-at-sign", false},
 	}
 	for _, c := range cases {
-		if got := SenderPolicy(c.patterns).Allows(c.addr); got != c.want {
-			t.Errorf("SenderPolicy(%v).Allows(%q) = %v, want %v", c.patterns, c.addr, got, c.want)
+		if got := AddressPolicy(c.patterns).Allows(c.addr); got != c.want {
+			t.Errorf("AddressPolicy(%v).Allows(%q) = %v, want %v", c.patterns, c.addr, got, c.want)
 		}
 	}
 }
 
-func TestNewSenderPolicy(t *testing.T) {
+func TestNewAddressPolicy(t *testing.T) {
 	manyTooMany := make([]string, 51)
 	for i := range manyTooMany {
 		manyTooMany[i] = "a@b.c"
@@ -43,18 +43,18 @@ func TestNewSenderPolicy(t *testing.T) {
 	tests := []struct {
 		name    string
 		in      []string
-		want    SenderPolicy
+		want    AddressPolicy
 		wantErr bool
 	}{
 		{"empty means any sender", nil, nil, false},
-		{"trims, lowercases, drops blanks", []string{" Alerts@Example.com ", "", "@*.Example.com", "*"}, SenderPolicy{"alerts@example.com", "@*.example.com", "*"}, false},
+		{"trims, lowercases, drops blanks", []string{" Alerts@Example.com ", "", "@*.Example.com", "*"}, AddressPolicy{"alerts@example.com", "@*.example.com", "*"}, false},
 		{"needs an at sign", []string{"example.com"}, nil, true},
 		{"too many", manyTooMany, nil, true},
 		{"pattern too long", []string{"a@" + strings.Repeat("b", 255)}, nil, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := NewSenderPolicy(tt.in)
+			got, err := NewAddressPolicy("allowed_senders", tt.in)
 			if tt.wantErr {
 				var ve *shared.ValidationError
 				require.ErrorAs(t, err, &ve)

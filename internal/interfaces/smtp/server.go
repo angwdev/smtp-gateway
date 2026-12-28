@@ -331,6 +331,10 @@ func (s *session) Rcpt(to string, _ *gosmtp.RcptOptions) error {
 	if s.up == nil {
 		return &gosmtp.SMTPError{Code: 503, EnhancedCode: gosmtp.EnhancedCode{5, 5, 1}, Message: "MAIL first"}
 	}
+	if !s.cred.AllowedRecipients.Allows(to) {
+		s.record(message.StatusRejected, "recipient "+to+" not allowed for this credential", 0)
+		return &gosmtp.SMTPError{Code: 550, EnhancedCode: gosmtp.EnhancedCode{5, 7, 1}, Message: "Recipient address not allowed for this login"}
+	}
 	if err := s.up.Rcpt(to, nil); err != nil {
 		s.rejected = append(s.rejected, to)
 		s.dropUpstreamIfBroken(err)

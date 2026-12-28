@@ -35,7 +35,7 @@ func TestEveryRouteIsDocumented(t *testing.T) {
 		_, ok = ops[strings.ToLower(route.Method)]
 		assert.True(t, ok, "%s %s is not in api/openapi.yaml", route.Method, p)
 	}
-	assert.Len(t, doc.Paths, 13, "remove paths from the document when routes go away")
+	assert.Len(t, doc.Paths, 14, "remove paths from the document when routes go away")
 }
 
 // TestDocumentedScopesAreEnforced calls every documented operation with a

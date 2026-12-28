@@ -41,19 +41,65 @@ func (h *Handler) Create(ctx context.Context, cmd CreateCommand) (*domain.Token,
 	if err != nil {
 		return nil, "", err
 	}
-	if err := h.repo.Create(ctx, t); err != nil {
+	if err := t.AllowAgent(cmd.CredentialID, cmd.CanCreateTokens); err != nil {
+		return nil, "", err
+	}
+	if err := h.store(ctx, t); err != nil {
+		return nil, "", err
+	}
+	return t, secret, nil
+}
+
+// CreateChild stores a short-lived read-only token on behalf of parent.
+func (h *Handler) CreateChild(ctx context.Context, parent *domain.Token, name string, hours int) (*domain.Token, string, error) {
+	now := h.now()
+	t, secret, err := parent.NewChild(name, hours, now)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := h.repo.DeleteExpiredChildren(ctx, parent.ID, now); err != nil {
 		return nil, "", fmt.Errorf("create token: %w", err)
+	}
+	list, err := h.repo.List(ctx)
+	if err != nil {
+		return nil, "", fmt.Errorf("create token: %w", err)
+	}
+	active := 0
+	for _, other := range list {
+		if other.ParentID != nil && *other.ParentID == parent.ID && other.Active(now) {
+			active++
+		}
+	}
+	if active >= domain.MaxChildren {
+		return nil, "", shared.Invalid("name", "This agent already has 10 active tokens. Wait for one to expire, or ask for one to be revoked in the panel.")
+	}
+	if err := h.store(ctx, t); err != nil {
+		return nil, "", err
+	}
+	return t, secret, nil
+}
+
+func (h *Handler) store(ctx context.Context, t *domain.Token) error {
+	if err := h.repo.Create(ctx, t); err != nil {
+		return fmt.Errorf("create token: %w", err)
 	}
 	var expiresAt any
 	if t.ExpiresAt != nil {
 		expiresAt = t.ExpiresAt.UTC().Format(time.RFC3339)
 	}
+	after := map[string]any{"scope": string(t.Scope), "expires_at": expiresAt}
+	if t.CredentialID != nil {
+		after["send_email"] = true
+	}
+	if t.CanCreateTokens {
+		after["create_tokens"] = true
+	}
 	id := t.ID
 	h.audit.Record(ctx, appaudit.Entry{
 		Action: "token.create", TargetType: targetType, TargetID: &id, TargetLabel: t.Name,
-		Changes: appaudit.Diff(nil, map[string]any{"scope": string(t.Scope), "expires_at": expiresAt}),
+		Changes: appaudit.Diff(nil, after),
 	})
-	return t, secret, nil
+	return nil
 }
 
 // List returns every token, newest first.
@@ -65,7 +111,7 @@ func (h *Handler) List(ctx context.Context) ([]*domain.Token, error) {
 	return list, nil
 }
 
-// Revoke disables a token. It stops working at once.
+// Revoke disables a token and those it created. They stop working at once.
 func (h *Handler) Revoke(ctx context.Context, id int64) error {
 	list, err := h.repo.List(ctx)
 	if err != nil {

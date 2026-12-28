@@ -18,18 +18,19 @@ import (
 // CredentialResponse is the API view of a credential. The secret hash is
 // deliberately absent.
 type CredentialResponse struct {
-	ID             int64      `json:"id"`
-	Username       string     `json:"username"`
-	Description    string     `json:"description"`
-	AllowedSenders []string   `json:"allowed_senders"`
-	RatePerHour    int        `json:"rate_per_hour"`
-	Enabled        bool       `json:"enabled"`
-	CreatedAt      time.Time  `json:"created_at"`
-	CreatedBy      string     `json:"created_by"`
-	UpdatedAt      time.Time  `json:"updated_at"`
-	LastUsedAt     *time.Time `json:"last_used_at"`
-	LastUsedIP     string     `json:"last_used_ip"`
-	SentCount      int64      `json:"sent_count"`
+	ID                int64      `json:"id"`
+	Username          string     `json:"username"`
+	Description       string     `json:"description"`
+	AllowedSenders    []string   `json:"allowed_senders"`
+	AllowedRecipients []string   `json:"allowed_recipients"`
+	RatePerHour       int        `json:"rate_per_hour"`
+	Enabled           bool       `json:"enabled"`
+	CreatedAt         time.Time  `json:"created_at"`
+	CreatedBy         string     `json:"created_by"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+	LastUsedAt        *time.Time `json:"last_used_at"`
+	LastUsedIP        string     `json:"last_used_ip"`
+	SentCount         int64      `json:"sent_count"`
 }
 
 func utc(t time.Time) time.Time { return t.UTC() }
@@ -43,12 +44,9 @@ func utcPtr(t *time.Time) *time.Time {
 }
 
 func fromCredential(c *credential.Credential) CredentialResponse {
-	senders := []string(c.AllowedSenders)
-	if senders == nil {
-		senders = []string{}
-	}
 	return CredentialResponse{
-		ID: c.ID, Username: c.Username, Description: c.Description, AllowedSenders: senders,
+		ID: c.ID, Username: c.Username, Description: c.Description,
+		AllowedSenders: append([]string{}, c.AllowedSenders...), AllowedRecipients: append([]string{}, c.AllowedRecipients...),
 		RatePerHour: c.RatePerHour, Enabled: c.Enabled, CreatedAt: utc(c.CreatedAt), CreatedBy: c.CreatedBy,
 		UpdatedAt: utc(c.UpdatedAt), LastUsedAt: utcPtr(c.LastUsedAt), LastUsedIP: c.LastUsedIP, SentCount: c.SentCount,
 	}
@@ -153,12 +151,16 @@ type TokenResponse struct {
 	LastUsedAt *time.Time `json:"last_used_at"`
 	LastUsedIP string     `json:"last_used_ip"`
 	RevokedAt  *time.Time `json:"revoked_at"`
+	// CredentialID is the login the token sends email with.
+	CredentialID    *int64 `json:"credential_id"`
+	CanCreateTokens bool   `json:"can_create_tokens"`
 }
 
 func fromToken(t *apitoken.Token) TokenResponse {
 	return TokenResponse{
 		ID: t.ID, Name: t.Name, Hint: t.Hint, Scope: string(t.Scope), CreatedAt: utc(t.CreatedAt), CreatedBy: t.CreatedBy,
 		ExpiresAt: utcPtr(t.ExpiresAt), LastUsedAt: utcPtr(t.LastUsedAt), LastUsedIP: t.LastUsedIP, RevokedAt: utcPtr(t.RevokedAt),
+		CredentialID: t.CredentialID, CanCreateTokens: t.CanCreateTokens,
 	}
 }
 

@@ -54,7 +54,7 @@ export function LoginDetail() {
           mode="edit"
           initial={{
             username: c.username, description: c.description, allowed_senders: c.allowed_senders,
-            rate_per_hour: c.rate_per_hour, enabled: c.enabled,
+            allowed_recipients: c.allowed_recipients, rate_per_hour: c.rate_per_hour, enabled: c.enabled,
           }}
           busy={updateCredential.isPending}
           error={updateCredential.error instanceof ApiError ? updateCredential.error : undefined}

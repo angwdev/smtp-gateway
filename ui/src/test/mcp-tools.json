@@ -1,0 +1,239 @@
+{
+  "items": [
+    {
+      "name": "get_overview",
+      "title": "Overview",
+      "description": "Message counts of the last 24 hours, number of logins, upstream server, certificate state and the settings mail apps need.",
+      "access": "read",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_logins",
+      "title": "List logins",
+      "description": "Every login with its allowed senders, hourly limit, whether it is turned on, and when it was last used. Passwords are not included.",
+      "access": "read",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_messages",
+      "title": "List messages",
+      "description": "The message log, newest first. Use status=failed to see what did not go out; detail holds the server's reply.",
+      "access": "read",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "only this result: sent, failed or rejected"
+          },
+          "credential_id": {
+            "type": "integer",
+            "description": "only messages of this login, by the id from list_logins"
+          },
+          "q": {
+            "type": "string",
+            "description": "text to find in addresses, subject, login or server reply"
+          },
+          "from": {
+            "type": "string",
+            "description": "earliest time, RFC 3339"
+          },
+          "to": {
+            "type": "string",
+            "description": "latest time, RFC 3339"
+          },
+          "before": {
+            "type": "integer",
+            "description": "next_before of the previous page"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "rows to return, 20 by default and 50 at most"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_message",
+      "title": "Get a message",
+      "description": "One message with its headers. The body is never stored.",
+      "access": "read",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "the message id from list_messages"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_audit_events",
+      "title": "List audit events",
+      "description": "Who signed in or changed something, when and from where, newest first.",
+      "access": "read",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "type": "string",
+            "description": "only this person, token or address"
+          },
+          "action": {
+            "type": "string",
+            "description": "an action such as credential.disable, or a group ending in a dot such as credential."
+          },
+          "result": {
+            "type": "string",
+            "description": "only this result: ok, denied or error"
+          },
+          "q": {
+            "type": "string",
+            "description": "text to find"
+          },
+          "from": {
+            "type": "string",
+            "description": "earliest time, RFC 3339"
+          },
+          "to": {
+            "type": "string",
+            "description": "latest time, RFC 3339"
+          },
+          "before": {
+            "type": "integer",
+            "description": "next_before of the previous page"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "rows to return, 20 by default and 50 at most"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_login_enabled",
+      "title": "Turn a login on or off",
+      "description": "Turn one login on or off. An app whose login is off cannot send mail until it is turned on again.",
+      "access": "write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "the login id from list_logins"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "true to turn the login on, false to turn it off"
+          }
+        },
+        "required": [
+          "id",
+          "enabled"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "test_upstream",
+      "title": "Test the upstream server",
+      "description": "Connect and sign in to the upstream mail server. No message is sent.",
+      "access": "write",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_my_email",
+      "title": "Get my email address",
+      "description": "The address you send from, who you may write to (an address, @domain, or * for anyone), and how much of the hourly limit is used.",
+      "access": "send_email",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "send_email",
+      "title": "Send an email",
+      "description": "Send a plain-text email from your own address. It goes out at once and cannot be taken back. Replies are not readable here.",
+      "access": "send_email",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "plain addresses such as ana@example.com, 10 recipients at most including cc"
+          },
+          "cc": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "plain addresses that get a copy"
+          },
+          "subject": {
+            "type": "string",
+            "description": "one line, 200 characters at most"
+          },
+          "text": {
+            "type": "string",
+            "description": "the message as plain text"
+          }
+        },
+        "required": [
+          "to",
+          "subject",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_token",
+      "title": "Create a short-lived token",
+      "description": "Create a read-only API token for a script or another agent. It expires within 24 hours, cannot send email or create tokens, and stops working when yours does. The answer holds the token: pass it on only to what needs it.",
+      "access": "create_tokens",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "what will use the token, for example report-script"
+          },
+          "hours": {
+            "type": "integer",
+            "description": "how long it works, 1 to 24; 24 by default"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

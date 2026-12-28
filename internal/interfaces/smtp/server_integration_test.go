@@ -344,6 +344,22 @@ func TestSenderPolicy(t *testing.T) {
 
 // A restricted login must not reach the upstream with a From header the
 // policy never saw, whatever stops the header parser before it.
+func TestAllowedRecipients(t *testing.T) {
+	h := newHarness(t, nil, appmsg.ContentHeaders)
+	_, pass, err := h.creds.Create(context.Background(), appcred.CreateCommand{Username: "agent", AllowedRecipients: []string{"@example.com"}, Enabled: true})
+	require.NoError(t, err)
+	c, err := h.dial("agent", pass)
+	require.NoError(t, err)
+	defer c.Close()
+
+	assert.Equal(t, 550, code(send(c, "a@example.com", []string{"x@evil.test"}, msg("a@example.com", "x@evil.test"))))
+	assert.Equal(t, message.StatusRejected, h.lastLog().Status)
+	assert.Contains(t, h.lastLog().Detail, "x@evil.test")
+	require.NoError(t, c.Reset())
+	require.NoError(t, send(c, "a@example.com", []string{"b@example.com"}, msg("a@example.com", "b@example.com")))
+	assert.Len(t, h.up.received(), 1)
+}
+
 func TestSenderPolicyRefusesHiddenFrom(t *testing.T) {
 	const spoofed = "From: ceo@example.com\r\n"
 	hidden := map[string]string{

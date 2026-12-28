@@ -7,12 +7,14 @@ import { Link } from 'react-router';
 
 import type { ApiError } from '../api/client';
 import type { CredentialCreate, CredentialPatch } from '../api/types';
+import { parsePatterns } from '../lib/patterns';
 import { Notice } from './Notice';
 
 export interface LoginFormValues {
   username: string;
   description: string;
   allowed_senders: string[];
+  allowed_recipients: string[];
   rate_per_hour: number;
   enabled: boolean;
 }
@@ -26,17 +28,11 @@ export interface LoginFormProps {
   cancelTo: string;
 }
 
-function parseSenders(text: string): string[] {
-  return text
-    .split(/[\n,]/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
-
 export function LoginForm({ mode, initial, busy, error, onSubmit, cancelTo }: LoginFormProps) {
   const [username, setUsername] = useState(initial.username);
   const [description, setDescription] = useState(initial.description);
   const [sendersText, setSendersText] = useState(initial.allowed_senders.join('\n'));
+  const [recipientsText, setRecipientsText] = useState(initial.allowed_recipients.join('\n'));
   const [rate, setRate] = useState(String(initial.rate_per_hour));
   const [enabled, setEnabled] = useState(initial.enabled);
   const errorFieldRef = useRef<HTMLInputElement>(null);
@@ -45,11 +41,15 @@ export function LoginForm({ mode, initial, busy, error, onSubmit, cancelTo }: Lo
     if (error?.field) errorFieldRef.current?.focus();
   }, [error]);
 
-  const currentSenders = parseSenders(sendersText);
+  const currentSenders = parsePatterns(sendersText);
+  const currentRecipients = parsePatterns(recipientsText);
+  const sendersChanged = currentSenders.join('\n') !== initial.allowed_senders.join('\n');
+  const recipientsChanged = currentRecipients.join('\n') !== initial.allowed_recipients.join('\n');
   const changed =
     mode === 'new' ||
     description !== initial.description ||
-    currentSenders.join('\n') !== initial.allowed_senders.join('\n') ||
+    sendersChanged ||
+    recipientsChanged ||
     Number(rate) !== initial.rate_per_hour ||
     enabled !== initial.enabled;
 
@@ -57,12 +57,13 @@ export function LoginForm({ mode, initial, busy, error, onSubmit, cancelTo }: Lo
 
   const submit = () => {
     if (mode === 'new') {
-      onSubmit({ username, description, allowed_senders: currentSenders, rate_per_hour: Number(rate) || 0, enabled });
+      onSubmit({ username, description, allowed_senders: currentSenders, allowed_recipients: currentRecipients, rate_per_hour: Number(rate) || 0, enabled });
       return;
     }
     const patch: CredentialPatch = {};
     if (description !== initial.description) patch.description = description;
-    if (currentSenders.join('\n') !== initial.allowed_senders.join('\n')) patch.allowed_senders = currentSenders;
+    if (sendersChanged) patch.allowed_senders = currentSenders;
+    if (recipientsChanged) patch.allowed_recipients = currentRecipients;
     if (Number(rate) !== initial.rate_per_hour) patch.rate_per_hour = Number(rate) || 0;
     if (enabled !== initial.enabled) patch.enabled = enabled;
     onSubmit(patch);
@@ -109,6 +110,16 @@ export function LoginForm({ mode, initial, busy, error, onSubmit, cancelTo }: Lo
           'Optional. One per line. An address (alerts@example.com), a domain (@example.com) or a domain with subdomains (@*.example.com). Leave empty to allow any sender.'
         }
         inputRef={error?.field === 'allowed_senders' ? errorFieldRef : undefined}
+      />
+      <TextField
+        label="Allowed recipients"
+        value={recipientsText}
+        onChange={(e) => setRecipientsText(e.target.value)}
+        multiline
+        minRows={2}
+        error={!!fieldError('allowed_recipients')}
+        helperText={fieldError('allowed_recipients') ?? 'Optional. Who this login may write to, in the same form. Leave empty to allow anyone.'}
+        inputRef={error?.field === 'allowed_recipients' ? errorFieldRef : undefined}
       />
       <TextField
         label="Messages per hour"

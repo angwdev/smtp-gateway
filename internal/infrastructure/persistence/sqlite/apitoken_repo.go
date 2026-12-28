@@ -58,16 +58,24 @@ func (r *APITokenRepository) FindByHash(ctx context.Context, hash string) (*apit
 	return m.toDomain(), nil
 }
 
-// Revoke marks the token revoked. It fails when the token is missing or
+// Revoke marks the token and those it created revoked. It fails when the token is missing or
 // already revoked, so a caller can tell the two apart from a double click.
 func (r *APITokenRepository) Revoke(ctx context.Context, id int64, at time.Time) error {
 	res := r.db.Write.WithContext(ctx).Model(&apiTokenModel{}).
-		Where("id = ? AND revoked_at IS NULL", id).Update("revoked_at", at.Unix())
+		Where("(id = ? OR parent_id = ?) AND revoked_at IS NULL", id, id).Update("revoked_at", at.Unix())
 	if res.Error != nil {
 		return fmt.Errorf("revoke token %d: %w", id, res.Error)
 	}
 	if res.RowsAffected == 0 {
 		return fmt.Errorf("revoke token %d: %w", id, shared.ErrNotFound)
+	}
+	return nil
+}
+
+// DeleteExpiredChildren removes the expired tokens that parentID created.
+func (r *APITokenRepository) DeleteExpiredChildren(ctx context.Context, parentID int64, now time.Time) error {
+	if err := r.db.Write.WithContext(ctx).Where("parent_id = ? AND expires_at <= ?", parentID, now.Unix()).Delete(&apiTokenModel{}).Error; err != nil {
+		return fmt.Errorf("delete expired tokens of %d: %w", parentID, err)
 	}
 	return nil
 }

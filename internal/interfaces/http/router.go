@@ -126,6 +126,7 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	read.GET("/messages", d.Messages.List)
 	read.GET("/messages/:id", d.Messages.Get)
 	read.GET("/audit", d.Audit.List)
+	read.GET("/mcp/tools", d.MCP.Tools)
 
 	write.POST("/upstream/test", d.System.TestUpstream)
 	write.POST("/certificate/renew", d.System.RenewCertificate)

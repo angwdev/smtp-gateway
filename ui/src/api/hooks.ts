@@ -3,7 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import type { OpenApiDoc } from '../lib/openapi';
 import { api } from './client';
 import type {
-  AuditEvent, AuditFilter, Credential, CredentialCreate, CredentialPatch, CredentialSecret, Message,
+  AuditEvent, AuditFilter, Credential, CredentialCreate, CredentialPatch, CredentialSecret, McpTool, Message,
   MessageDetail, MessageFilter, Overview, Page, Session, Token, TokenCreate, TokenSecret, UpstreamTest,
 } from './types';
 
@@ -19,6 +19,7 @@ export const keys = {
   audit: (f: AuditFilter) => ['audit', f] as const,
   tokens: ['tokens'] as const,
   spec: ['spec'] as const,
+  mcpTools: ['mcp-tools'] as const,
 };
 
 export const useSession = () =>
@@ -58,6 +59,9 @@ export const useTokens = () =>
 // The document only changes with the binary, so one load per visit is enough.
 export const useApiSpec = () =>
   useQuery({ queryKey: keys.spec, queryFn: () => api.get<OpenApiDoc>('/openapi.json'), staleTime: Infinity });
+
+export const useMcpTools = () =>
+  useQuery({ queryKey: keys.mcpTools, queryFn: () => api.get<{ items: McpTool[] }>('/mcp/tools'), select: (d) => d.items, staleTime: Infinity });
 
 // Mutations refresh what they change. None of them retries: a repeated
 // create or rotate would be a second action.
@@ -100,7 +104,10 @@ export function useCreateToken() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: TokenCreate) => api.post<TokenSecret>('/tokens', body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.tokens }),
+    // An agent's token comes with a login.
+    onSuccess: () => Promise.all([
+      qc.invalidateQueries({ queryKey: keys.tokens }), qc.invalidateQueries({ queryKey: keys.credentials }),
+    ]),
   });
 }
 

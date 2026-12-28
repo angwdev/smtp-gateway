@@ -45,6 +45,49 @@ type Token struct {
 	LastUsedAt *time.Time
 	LastUsedIP string
 	RevokedAt  *time.Time
+
+	CredentialID    *int64 // the login it sends email with, nil = cannot send
+	CanCreateTokens bool   // may create short-lived read-only tokens
+	ParentID        *int64 // the token that created this one
+}
+
+// Limits of the tokens a token can create.
+const (
+	MaxChildHours = 24
+	MaxChildren   = 10 // active at the same time
+)
+
+// AllowAgent lets the token send email with a login, create tokens, or both.
+// Only a read token qualifies: a write token can edit logins, and with that
+// the limits of its own email.
+func (t *Token) AllowAgent(credentialID *int64, createTokens bool) error {
+	if t.Scope != ScopeRead && (credentialID != nil || createTokens) {
+		return shared.Invalid("scope", "An agent that sends email or creates tokens must be read only.")
+	}
+	t.CredentialID, t.CanCreateTokens = credentialID, createTokens
+	return nil
+}
+
+// NewChild returns a read-only token created by t. It cannot send email or
+// create tokens, and it never outlives t.
+func (t *Token) NewChild(name string, hours int, now time.Time) (*Token, string, error) {
+	if !t.CanCreateTokens {
+		return nil, "", shared.ErrForbidden
+	}
+	if hours < 1 || hours > MaxChildHours {
+		return nil, "", shared.Invalid("hours", "Use 1 to 24 hours.")
+	}
+	expires := now.Add(time.Duration(hours) * time.Hour)
+	if t.ExpiresAt != nil && t.ExpiresAt.Before(expires) {
+		expires = *t.ExpiresAt
+	}
+	child, secret, err := New(name, ScopeRead, &expires, t.Name, now)
+	if err != nil {
+		return nil, "", err
+	}
+	id := t.ID
+	child.ParentID = &id
+	return child, secret, nil
 }
 
 // New validates the input and returns the token with its plaintext secret,

@@ -18,7 +18,7 @@ var t0 = time.Unix(1_800_000_000, 0)
 
 func mustCredential(t *testing.T, repo *CredentialRepository, username string) (c *credential.Credential, secret string) {
 	t.Helper()
-	c, secret, err := credential.New(username, "", nil, 0, true, "test", t0)
+	c, secret, err := credential.New(username, "", nil, nil, 0, true, "test", t0)
 	require.NoError(t, err)
 	require.NoError(t, repo.Create(context.Background(), c))
 	return c, secret
@@ -46,15 +46,15 @@ func TestCredentialRepository(t *testing.T) {
 	})
 
 	t.Run("duplicate username is a conflict", func(t *testing.T) {
-		dup, _, err := credential.New("NEXTCLOUD", "", nil, 0, true, "", t0)
+		dup, _, err := credential.New("NEXTCLOUD", "", nil, nil, 0, true, "", t0)
 		require.NoError(t, err)
 		assert.ErrorIs(t, repo.Create(ctx, dup), shared.ErrConflict)
 	})
 
 	t.Run("update, touch, rotate", func(t *testing.T) {
 		desc, rate, off := "files", 7, false
-		senders := []string{"@example.com", "a@b.c"}
-		require.NoError(t, c.Apply(&desc, &senders, &rate, &off, t0.Add(time.Minute)))
+		senders, recipients := []string{"@example.com", "a@b.c"}, []string{"@b.c", "x@y.z"}
+		require.NoError(t, c.Apply(&desc, &senders, &recipients, &rate, &off, t0.Add(time.Minute)))
 		require.NoError(t, repo.Update(ctx, c))
 		require.NoError(t, repo.Touch(ctx, c.ID, "203.0.113.9", t0.Add(2*time.Minute)))
 		require.NoError(t, repo.SetSecretHash(ctx, c.ID, "newhash", t0.Add(3*time.Minute)))
@@ -62,7 +62,8 @@ func TestCredentialRepository(t *testing.T) {
 		got, err := repo.FindByID(ctx, c.ID)
 		require.NoError(t, err)
 		assert.Equal(t, "files", got.Description)
-		assert.Equal(t, credential.SenderPolicy{"@example.com", "a@b.c"}, got.AllowedSenders)
+		assert.Equal(t, credential.AddressPolicy{"@example.com", "a@b.c"}, got.AllowedSenders)
+		assert.Equal(t, credential.AddressPolicy{"@b.c", "x@y.z"}, got.AllowedRecipients)
 		assert.Equal(t, 7, got.RatePerHour)
 		assert.False(t, got.Enabled)
 		assert.Equal(t, "203.0.113.9", got.LastUsedIP)
@@ -102,7 +103,7 @@ func TestCredentialRepositoryDatabaseFailures(t *testing.T) {
 	ctx := context.Background()
 	db := newTestDB(t)
 	repo := NewCredentialRepository(db)
-	c, _, err := credential.New("closed", "", nil, 0, true, "test", t0)
+	c, _, err := credential.New("closed", "", nil, nil, 0, true, "test", t0)
 	require.NoError(t, err)
 	require.NoError(t, repo.Create(ctx, c))
 	require.NoError(t, db.Close())
@@ -114,7 +115,7 @@ func TestCredentialRepositoryDatabaseFailures(t *testing.T) {
 	_, err = repo.List(ctx)
 	assert.Error(t, err)
 
-	other, _, err := credential.New("another", "", nil, 0, true, "test", t0)
+	other, _, err := credential.New("another", "", nil, nil, 0, true, "test", t0)
 	require.NoError(t, err)
 	assert.Error(t, repo.Create(ctx, other))
 

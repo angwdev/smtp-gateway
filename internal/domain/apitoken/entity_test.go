@@ -94,3 +94,48 @@ func TestActive(t *testing.T) {
 		})
 	}
 }
+
+func TestAllowAgent(t *testing.T) {
+	login := int64(3)
+	tok := Token{Scope: ScopeRead}
+	require.NoError(t, tok.AllowAgent(&login, true))
+	assert.Equal(t, &login, tok.CredentialID)
+	assert.True(t, tok.CanCreateTokens)
+
+	writer := Token{Scope: ScopeWrite}
+	require.NoError(t, writer.AllowAgent(nil, false))
+	var ve *shared.ValidationError
+	require.ErrorAs(t, writer.AllowAgent(&login, false), &ve, "it could change its own limits")
+	require.ErrorAs(t, writer.AllowAgent(nil, true), &ve)
+	assert.Nil(t, writer.CredentialID)
+}
+
+func TestNewChild(t *testing.T) {
+	soon := t0.Add(2 * time.Hour)
+	parent := Token{ID: 7, Name: "agent", Scope: ScopeRead, CanCreateTokens: true}
+
+	child, secret, err := parent.NewChild("script", 24, t0)
+	require.NoError(t, err)
+	assert.NotEmpty(t, secret)
+	assert.Equal(t, ScopeRead, child.Scope)
+	assert.False(t, child.CanCreateTokens)
+	assert.Nil(t, child.CredentialID)
+	assert.Equal(t, "agent", child.CreatedBy)
+	assert.Equal(t, int64(7), *child.ParentID)
+	assert.Equal(t, t0.Add(24*time.Hour), *child.ExpiresAt)
+
+	parent.ExpiresAt = &soon
+	child, _, err = parent.NewChild("script", 24, t0)
+	require.NoError(t, err)
+	assert.Equal(t, soon, *child.ExpiresAt, "a child never outlives its parent")
+
+	for _, hours := range []int{-1, 0, 25} {
+		_, _, err = parent.NewChild("script", hours, t0)
+		var ve *shared.ValidationError
+		require.ErrorAs(t, err, &ve)
+	}
+	_, _, err = parent.NewChild("", 1, t0)
+	require.Error(t, err)
+	_, _, err = (&Token{Scope: ScopeRead}).NewChild("script", 1, t0)
+	require.ErrorIs(t, err, shared.ErrForbidden)
+}

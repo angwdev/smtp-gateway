@@ -39,6 +39,7 @@ import (
 	appaudit "github.com/angwdev/smtp-gateway/internal/application/audit"
 	appcred "github.com/angwdev/smtp-gateway/internal/application/credential"
 	appmsg "github.com/angwdev/smtp-gateway/internal/application/message"
+	"github.com/angwdev/smtp-gateway/internal/application/outgoing"
 	appsession "github.com/angwdev/smtp-gateway/internal/application/session"
 	"github.com/angwdev/smtp-gateway/internal/config"
 	domainaudit "github.com/angwdev/smtp-gateway/internal/domain/audit"
@@ -186,11 +187,11 @@ func newEnv(t *testing.T, mutate func(*config.Config)) *env {
 		Credentials: handler.NewCredentialHandler(creds),
 		Messages:    handler.NewMessageHandler(msgs),
 		Audit:       events,
-		TokenAPI:    handler.NewTokenHandler(tokens),
+		TokenAPI:    handler.NewTokenHandler(tokens, creds),
 		Session:     handler.NewSessionHandler(),
 		Overview:    overview,
 		System:      system,
-		MCP:         handler.NewMCPHandler(overview, events, system),
+		MCP:         handler.NewMCPHandler(overview, events, system, outgoing.NewHandler(creds, msgs, up, log), tokens),
 	})
 	require.NoError(t, err)
 	engine = r

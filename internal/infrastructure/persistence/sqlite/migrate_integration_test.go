@@ -10,8 +10,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/angwdev/smtp-gateway/migrations"
 )
 
 func openRaw(t *testing.T) *sql.DB {
@@ -74,4 +77,16 @@ func TestMigrateAdoptsV1Database(t *testing.T) {
 		{"credential.update", "user", "credential", "nextcloud", `nextcloud senders="" rate=5 enabled=true`},
 		{"certificate.renew", "user", "certificate", "", "smtp.example.com"},
 	}, got)
+}
+
+func TestAgentEmailMigrationCanBeUndone(t *testing.T) {
+	db := openRaw(t)
+	ctx := context.Background()
+	require.NoError(t, Migrate(ctx, db, slog.New(slog.DiscardHandler)))
+	p, err := goose.NewProvider(goose.DialectSQLite3, db, migrations.FS)
+	require.NoError(t, err)
+	_, err = p.DownTo(ctx, 2)
+	require.NoError(t, err)
+	_, err = p.Up(ctx)
+	require.NoError(t, err)
 }

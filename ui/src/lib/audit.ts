@@ -52,17 +52,21 @@ export const RESULT_WORD: Record<AuditEvent['result'], string> = { ok: 'Done', d
 const FIELD_LABEL: Record<string, string> = {
   description: 'Description',
   allowed_senders: 'Allowed senders',
+  allowed_recipients: 'Allowed recipients',
   rate_per_hour: 'Hourly limit',
   enabled: 'Enabled',
   scope: 'Access',
+  send_email: 'Can send email',
+  create_tokens: 'Can create tokens',
   expires_at: 'Expires',
   username: 'Username',
 };
 
 function show(field: string, value: unknown): string {
-  if (field === 'enabled') return value ? 'Yes' : 'No';
+  if (field === 'enabled' || field === 'send_email' || field === 'create_tokens') return value ? 'Yes' : 'No';
   if (field === 'rate_per_hour') return value ? `${String(value)} per hour` : 'No limit';
   if (field === 'allowed_senders') return Array.isArray(value) && value.length > 0 ? value.join(', ') : 'Any sender';
+  if (field === 'allowed_recipients') return Array.isArray(value) && value.length > 0 ? value.join(', ') : 'Anyone';
   if (field === 'scope') return value === 'write' ? 'Read and change' : value === 'read' ? 'Read only' : '(none)';
   if (field === 'expires_at') return value ? String(value) : 'Never';
   if (value === null || value === undefined || value === '') return '(empty)';

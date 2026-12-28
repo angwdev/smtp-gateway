@@ -42,19 +42,20 @@ func splitLines(s string) []string {
 }
 
 type credentialModel struct {
-	ID             int64  `gorm:"column:id;primaryKey"`
-	Username       string `gorm:"column:username"`
-	SecretHash     string `gorm:"column:secret_hash"`
-	Description    string `gorm:"column:description"`
-	AllowedSenders string `gorm:"column:allowed_senders"`
-	RatePerHour    int    `gorm:"column:rate_per_hour"`
-	Enabled        bool   `gorm:"column:enabled"`
-	CreatedAt      int64  `gorm:"column:created_at;autoCreateTime:false"`
-	CreatedBy      string `gorm:"column:created_by"`
-	UpdatedAt      int64  `gorm:"column:updated_at;autoUpdateTime:false"`
-	LastUsedAt     *int64 `gorm:"column:last_used_at"`
-	LastUsedIP     string `gorm:"column:last_used_ip"`
-	SentCount      int64  `gorm:"column:sent_count"`
+	ID                int64  `gorm:"column:id;primaryKey"`
+	Username          string `gorm:"column:username"`
+	SecretHash        string `gorm:"column:secret_hash"`
+	Description       string `gorm:"column:description"`
+	AllowedSenders    string `gorm:"column:allowed_senders"`
+	AllowedRecipients string `gorm:"column:allowed_recipients"`
+	RatePerHour       int    `gorm:"column:rate_per_hour"`
+	Enabled           bool   `gorm:"column:enabled"`
+	CreatedAt         int64  `gorm:"column:created_at;autoCreateTime:false"`
+	CreatedBy         string `gorm:"column:created_by"`
+	UpdatedAt         int64  `gorm:"column:updated_at;autoUpdateTime:false"`
+	LastUsedAt        *int64 `gorm:"column:last_used_at"`
+	LastUsedIP        string `gorm:"column:last_used_ip"`
+	SentCount         int64  `gorm:"column:sent_count"`
 }
 
 // TableName overrides GORM's pluralisation guess.
@@ -62,37 +63,39 @@ func (credentialModel) TableName() string { return "credentials" }
 
 func (m *credentialModel) toDomain() *credential.Credential {
 	return &credential.Credential{
-		ID:             m.ID,
-		Username:       m.Username,
-		Description:    m.Description,
-		AllowedSenders: credential.SenderPolicy(splitLines(m.AllowedSenders)),
-		RatePerHour:    m.RatePerHour,
-		Enabled:        m.Enabled,
-		SecretHash:     m.SecretHash,
-		CreatedAt:      time.Unix(m.CreatedAt, 0),
-		CreatedBy:      m.CreatedBy,
-		UpdatedAt:      time.Unix(m.UpdatedAt, 0),
-		LastUsedAt:     timePtr(m.LastUsedAt),
-		LastUsedIP:     m.LastUsedIP,
-		SentCount:      m.SentCount,
+		ID:                m.ID,
+		Username:          m.Username,
+		Description:       m.Description,
+		AllowedSenders:    credential.AddressPolicy(splitLines(m.AllowedSenders)),
+		AllowedRecipients: credential.AddressPolicy(splitLines(m.AllowedRecipients)),
+		RatePerHour:       m.RatePerHour,
+		Enabled:           m.Enabled,
+		SecretHash:        m.SecretHash,
+		CreatedAt:         time.Unix(m.CreatedAt, 0),
+		CreatedBy:         m.CreatedBy,
+		UpdatedAt:         time.Unix(m.UpdatedAt, 0),
+		LastUsedAt:        timePtr(m.LastUsedAt),
+		LastUsedIP:        m.LastUsedIP,
+		SentCount:         m.SentCount,
 	}
 }
 
 func credentialModelFrom(c *credential.Credential) *credentialModel {
 	return &credentialModel{
-		ID:             c.ID,
-		Username:       c.Username,
-		SecretHash:     c.SecretHash,
-		Description:    c.Description,
-		AllowedSenders: strings.Join(c.AllowedSenders, "\n"),
-		RatePerHour:    c.RatePerHour,
-		Enabled:        c.Enabled,
-		CreatedAt:      c.CreatedAt.Unix(),
-		CreatedBy:      c.CreatedBy,
-		UpdatedAt:      c.UpdatedAt.Unix(),
-		LastUsedAt:     unixPtr(c.LastUsedAt),
-		LastUsedIP:     c.LastUsedIP,
-		SentCount:      c.SentCount,
+		ID:                c.ID,
+		Username:          c.Username,
+		SecretHash:        c.SecretHash,
+		Description:       c.Description,
+		AllowedSenders:    strings.Join(c.AllowedSenders, "\n"),
+		AllowedRecipients: strings.Join(c.AllowedRecipients, "\n"),
+		RatePerHour:       c.RatePerHour,
+		Enabled:           c.Enabled,
+		CreatedAt:         c.CreatedAt.Unix(),
+		CreatedBy:         c.CreatedBy,
+		UpdatedAt:         c.UpdatedAt.Unix(),
+		LastUsedAt:        unixPtr(c.LastUsedAt),
+		LastUsedIP:        c.LastUsedIP,
+		SentCount:         c.SentCount,
 	}
 }
 
@@ -172,17 +175,20 @@ func (m *auditEventModel) toDomain() (*audit.Event, error) {
 }
 
 type apiTokenModel struct {
-	ID         int64  `gorm:"column:id;primaryKey"`
-	Name       string `gorm:"column:name"`
-	TokenHash  string `gorm:"column:token_hash"`
-	Hint       string `gorm:"column:hint"`
-	Scope      string `gorm:"column:scope"`
-	CreatedAt  int64  `gorm:"column:created_at;autoCreateTime:false"`
-	CreatedBy  string `gorm:"column:created_by"`
-	ExpiresAt  *int64 `gorm:"column:expires_at"`
-	LastUsedAt *int64 `gorm:"column:last_used_at"`
-	LastUsedIP string `gorm:"column:last_used_ip"`
-	RevokedAt  *int64 `gorm:"column:revoked_at"`
+	ID              int64  `gorm:"column:id;primaryKey"`
+	Name            string `gorm:"column:name"`
+	TokenHash       string `gorm:"column:token_hash"`
+	Hint            string `gorm:"column:hint"`
+	Scope           string `gorm:"column:scope"`
+	CreatedAt       int64  `gorm:"column:created_at;autoCreateTime:false"`
+	CreatedBy       string `gorm:"column:created_by"`
+	ExpiresAt       *int64 `gorm:"column:expires_at"`
+	LastUsedAt      *int64 `gorm:"column:last_used_at"`
+	LastUsedIP      string `gorm:"column:last_used_ip"`
+	RevokedAt       *int64 `gorm:"column:revoked_at"`
+	CredentialID    *int64 `gorm:"column:credential_id"`
+	CanCreateTokens bool   `gorm:"column:can_create_tokens"`
+	ParentID        *int64 `gorm:"column:parent_id"`
 }
 
 // TableName overrides GORM's pluralisation guess.
@@ -193,6 +199,7 @@ func (m *apiTokenModel) toDomain() *apitoken.Token {
 		ID: m.ID, Name: m.Name, Hash: m.TokenHash, Hint: m.Hint, Scope: apitoken.Scope(m.Scope),
 		CreatedAt: time.Unix(m.CreatedAt, 0), CreatedBy: m.CreatedBy, ExpiresAt: timePtr(m.ExpiresAt),
 		LastUsedAt: timePtr(m.LastUsedAt), LastUsedIP: m.LastUsedIP, RevokedAt: timePtr(m.RevokedAt),
+		CredentialID: m.CredentialID, CanCreateTokens: m.CanCreateTokens, ParentID: m.ParentID,
 	}
 }
 
@@ -201,6 +208,7 @@ func apiTokenModelFrom(t *apitoken.Token) *apiTokenModel {
 		ID: t.ID, Name: t.Name, TokenHash: t.Hash, Hint: t.Hint, Scope: string(t.Scope),
 		CreatedAt: t.CreatedAt.Unix(), CreatedBy: t.CreatedBy, ExpiresAt: unixPtr(t.ExpiresAt),
 		LastUsedAt: unixPtr(t.LastUsedAt), LastUsedIP: t.LastUsedIP, RevokedAt: unixPtr(t.RevokedAt),
+		CredentialID: t.CredentialID, CanCreateTokens: t.CanCreateTokens, ParentID: t.ParentID,
 	}
 }
 

@@ -37,7 +37,7 @@ export function LoginNew() {
       <PageHeader title="New login" back={{ to: '/logins', label: 'Logins' }} />
       <LoginForm
         mode="new"
-        initial={{ username: '', description: '', allowed_senders: [], rate_per_hour: 0, enabled: true }}
+        initial={{ username: '', description: '', allowed_senders: [], allowed_recipients: [], rate_per_hour: 0, enabled: true }}
         busy={createCredential.isPending}
         error={createCredential.error instanceof ApiError ? createCredential.error : undefined}
         cancelTo="/logins"

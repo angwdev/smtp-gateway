@@ -33,7 +33,7 @@ func setup(t *testing.T) (*Handler, *domain.MockRepository, *spyAuditor) {
 
 func stored(t *testing.T) (c *domain.Credential, secret string) {
 	t.Helper()
-	c, secret, err := domain.New("nextcloud", "files", nil, 0, true, "ana@example.com", now.Add(-time.Hour))
+	c, secret, err := domain.New("nextcloud", "files", nil, nil, 0, true, "ana@example.com", now.Add(-time.Hour))
 	require.NoError(t, err)
 	c.ID = 3
 	return c, secret
@@ -308,4 +308,37 @@ func TestAuthenticateTouchError(t *testing.T) {
 	repo.EXPECT().Touch(gomock.Any(), int64(3), "203.0.113.9", now).Return(assert.AnError)
 	_, err := h.Authenticate(context.Background(), AuthenticateCommand{Username: "nextcloud", Password: secret, IP: "203.0.113.9"})
 	require.ErrorIs(t, err, assert.AnError)
+}
+
+func TestCreateAgent(t *testing.T) {
+	h, repo, spy := setup(t)
+	ctx := context.Background()
+	good := CreateAgentCommand{Address: "agent@example.com", Recipients: []string{"@example.com"}, RatePerHour: 20, CreatedBy: "ana@example.com"}
+
+	repo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
+	c, err := h.CreateAgent(ctx, good)
+	require.NoError(t, err)
+	assert.Equal(t, "agent@example.com", c.Username)
+	assert.Equal(t, domain.AddressPolicy{"agent@example.com"}, c.AllowedSenders)
+	assert.True(t, c.Enabled)
+	require.Len(t, spy.entries, 1)
+
+	for field, change := range map[string]func(*CreateAgentCommand){
+		"address":            func(c *CreateAgentCommand) { c.Address = "@example.com" },
+		"recipients":         func(c *CreateAgentCommand) { c.Recipients = nil },
+		"allowed_recipients": func(c *CreateAgentCommand) { c.Recipients = []string{"nope"} },
+		"rate_per_hour":      func(c *CreateAgentCommand) { c.RatePerHour = 0 },
+	} {
+		cmd := good
+		change(&cmd)
+		_, err := h.CreateAgent(ctx, cmd)
+		var ve *shared.ValidationError
+		require.ErrorAs(t, err, &ve)
+		assert.Equal(t, field, ve.Field)
+	}
+
+	repo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(shared.ErrConflict)
+	_, err = h.CreateAgent(ctx, good)
+	require.ErrorIs(t, err, shared.ErrConflict)
+	assert.Len(t, spy.entries, 1)
 }
