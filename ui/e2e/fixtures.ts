@@ -173,7 +173,7 @@ export const TOKENS: Token[] = [
 
 const SPEC = realSpec();
 
-export interface MockOverrides { empty?: boolean }
+export interface MockOverrides { empty?: boolean; mcpAuth?: Overview['mcp']['auth'] }
 
 function page1<T extends { id: number }>(items: T[], before?: number, limit = 50): { items: T[]; next_before: number | null } {
   const sorted = [...items].sort((a, b) => b.id - a.id);
@@ -198,7 +198,7 @@ export async function mockApi(page: Page, overrides: MockOverrides = {}): Promis
     if (path === '/session' && method === 'GET') return json(200, SESSION);
     if (path === '/session' && method === 'DELETE') return json(200, { redirect_url: '/signed-out' });
     if (path === '/overview' && method === 'GET') {
-      return json(200, empty ? { ...OVERVIEW, counts_24h: { sent: 0, failed: 0, rejected: 0 }, series: OVERVIEW.series.map((h) => ({ ...h, sent: 0, failed: 0, rejected: 0 })), credentials: { total: 0, active: 0 } } : OVERVIEW);
+      return json(200, empty ? { ...OVERVIEW, counts_24h: { sent: 0, failed: 0, rejected: 0 }, series: OVERVIEW.series.map((h) => ({ ...h, sent: 0, failed: 0, rejected: 0 })), credentials: { total: 0, active: 0 } } : { ...OVERVIEW, mcp: { ...OVERVIEW.mcp, auth: overrides.mcpAuth ?? OVERVIEW.mcp.auth } });
     }
     if (path === '/upstream/test' && method === 'POST') return json(200, { ok: true, message: 'Connected to mail.example.com:587 in 118ms.', duration_ms: 118 });
     if (path === '/certificate/renew' && method === 'POST') return route.fulfill({ status: 202, contentType: 'application/json', body: '{}' });
