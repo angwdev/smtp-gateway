@@ -44,7 +44,8 @@ func TestCreate(t *testing.T) {
 		t.ID = 2
 		return nil
 	})
-	tok, secret, err := h.Create(context.Background(), CreateCommand{Name: "grafana", Scope: domain.ScopeRead, CreatedBy: "ana@example.com"})
+	tok, secret, err := h.Create(context.Background(), CreateCommand{Name: "grafana", Scope: domain.ScopeRead, CreatedBy: "ana@example.com",
+		CredentialID: new(int64), CanCreateTokens: true})
 	require.NoError(t, err)
 	assert.EqualValues(t, 2, tok.ID)
 	assert.NotEmpty(t, secret)
@@ -54,6 +55,8 @@ func TestCreate(t *testing.T) {
 	changes := spy.entries[0].Changes
 	require.Contains(t, changes, "scope")
 	assert.Equal(t, "read", changes["scope"].To)
+	assert.Equal(t, true, changes["send_email"].To)
+	assert.Equal(t, true, changes["create_tokens"].To)
 	assert.NotContains(t, changes, "expires_at", "nil before and nil after is not a change")
 }
 
@@ -215,4 +218,66 @@ func TestAuthenticateTouchError(t *testing.T) {
 	repo.EXPECT().Touch(gomock.Any(), int64(2), "203.0.113.9", now).Return(assert.AnError)
 	_, err := h.Authenticate(context.Background(), secret, "203.0.113.9")
 	require.ErrorIs(t, err, assert.AnError)
+}
+
+func TestCreateAgentNeedsReadScope(t *testing.T) {
+	h, _, spy := setup(t)
+	login := int64(3)
+	_, _, err := h.Create(context.Background(), CreateCommand{Name: "agent", Scope: domain.ScopeWrite, CredentialID: &login})
+	var ve *shared.ValidationError
+	require.ErrorAs(t, err, &ve)
+	assert.Empty(t, spy.entries)
+}
+
+func TestCreateChild(t *testing.T) {
+	ctx := context.Background()
+	parent := &domain.Token{ID: 2, Name: "agent", Scope: domain.ScopeRead, CanCreateTokens: true}
+	later := now.Add(time.Hour)
+	children := func(n int) (list []*domain.Token) {
+		for range n {
+			list = append(list, &domain.Token{ParentID: &parent.ID, ExpiresAt: &later})
+		}
+		return append(list, &domain.Token{ExpiresAt: &later}, &domain.Token{ParentID: &parent.ID, RevokedAt: &later})
+	}
+
+	t.Run("created and audited", func(t *testing.T) {
+		h, repo, spy := setup(t)
+		repo.EXPECT().DeleteExpiredChildren(gomock.Any(), int64(2), now).Return(nil)
+		repo.EXPECT().List(gomock.Any()).Return(children(domain.MaxChildren-1), nil)
+		repo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(nil)
+		tok, secret, err := h.CreateChild(ctx, parent, "script", 1)
+		require.NoError(t, err)
+		assert.NotEmpty(t, secret)
+		assert.Equal(t, later, *tok.ExpiresAt)
+		require.Len(t, spy.entries, 1)
+		assert.Equal(t, "token.create", spy.entries[0].Action)
+	})
+	t.Run("too many", func(t *testing.T) {
+		h, repo, spy := setup(t)
+		repo.EXPECT().DeleteExpiredChildren(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+		repo.EXPECT().List(gomock.Any()).Return(children(domain.MaxChildren), nil)
+		_, _, err := h.CreateChild(ctx, parent, "script", 1)
+		var ve *shared.ValidationError
+		require.ErrorAs(t, err, &ve)
+		assert.Empty(t, spy.entries)
+	})
+	t.Run("failures", func(t *testing.T) {
+		h, repo, _ := setup(t)
+		_, _, err := h.CreateChild(ctx, &domain.Token{}, "script", 1)
+		require.ErrorIs(t, err, shared.ErrForbidden)
+
+		repo.EXPECT().DeleteExpiredChildren(gomock.Any(), gomock.Any(), gomock.Any()).Return(assert.AnError)
+		_, _, err = h.CreateChild(ctx, parent, "script", 1)
+		require.ErrorIs(t, err, assert.AnError)
+
+		repo.EXPECT().DeleteExpiredChildren(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).Times(2)
+		repo.EXPECT().List(gomock.Any()).Return(nil, assert.AnError)
+		_, _, err = h.CreateChild(ctx, parent, "script", 1)
+		require.ErrorIs(t, err, assert.AnError)
+
+		repo.EXPECT().List(gomock.Any()).Return(nil, nil)
+		repo.EXPECT().Create(gomock.Any(), gomock.Any()).Return(shared.ErrConflict)
+		_, _, err = h.CreateChild(ctx, parent, "script", 1)
+		require.ErrorIs(t, err, shared.ErrConflict)
+	})
 }

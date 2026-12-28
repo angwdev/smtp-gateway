@@ -6,29 +6,31 @@ import (
 	"github.com/angwdev/smtp-gateway/internal/domain/shared"
 )
 
-const maxSenderPatterns = 50
+const maxPatterns = 50
 
-// SenderPolicy lists the addresses a credential may send as: "*" (any),
-// "user@example.com" (exact), "@example.com" or "*@example.com" (a domain)
-// and "@*.example.com" (any subdomain). Empty allows everything.
-type SenderPolicy []string
+// AddressPolicy lists the addresses a credential may use, as senders or as
+// recipients: "*" (any), "user@example.com" (exact), "@example.com" or
+// "*@example.com" (a domain) and "@*.example.com" (any subdomain). Empty
+// allows everything.
+type AddressPolicy []string
 
-// NewSenderPolicy normalises and validates patterns.
-func NewSenderPolicy(patterns []string) (SenderPolicy, error) {
-	if len(patterns) > maxSenderPatterns {
-		return nil, shared.Invalid("allowed_senders", "List at most 50 senders.")
+// NewAddressPolicy normalises and validates patterns. field names the input
+// they came from.
+func NewAddressPolicy(field string, patterns []string) (AddressPolicy, error) {
+	if len(patterns) > maxPatterns {
+		return nil, shared.Invalid(field, "List at most 50 addresses.")
 	}
-	var out SenderPolicy
+	var out AddressPolicy
 	for _, p := range patterns {
 		p = strings.ToLower(strings.TrimSpace(p))
 		if p == "" {
 			continue
 		}
 		if p != "*" && !strings.Contains(p, "@") {
-			return nil, shared.Invalid("allowed_senders", `"`+p+`" is not a sender pattern. Use user@domain, @domain, @*.domain or *.`)
+			return nil, shared.Invalid(field, `"`+p+`" is not an address pattern. Use user@domain, @domain, @*.domain or *.`)
 		}
 		if len(p) > 255 {
-			return nil, shared.Invalid("allowed_senders", "A sender pattern is too long.")
+			return nil, shared.Invalid(field, "An address pattern is too long.")
 		}
 		out = append(out, p)
 	}
@@ -36,7 +38,7 @@ func NewSenderPolicy(patterns []string) (SenderPolicy, error) {
 }
 
 // Allows reports whether addr matches the policy.
-func (p SenderPolicy) Allows(addr string) bool {
+func (p AddressPolicy) Allows(addr string) bool {
 	if len(p) == 0 {
 		return true
 	}

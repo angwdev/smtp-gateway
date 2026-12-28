@@ -98,6 +98,7 @@ const ROUTES: RouteCase[] = [
   { path: '/audit', heading: 'Audit' },
   { path: '/tokens', heading: 'API tokens' },
   { path: '/docs', heading: 'API docs' },
+  { path: '/mcp-docs', heading: 'MCP docs' },
 ];
 
 for (const viewport of VIEWPORTS) {

@@ -1,3 +1,5 @@
+import type { Schema } from '../lib/openapi';
+
 export type Scope = 'read' | 'write';
 export type MessageStatus = 'sent' | 'failed' | 'rejected';
 export type AuditResult = 'ok' | 'denied' | 'error';
@@ -16,6 +18,7 @@ export interface Credential {
   username: string;
   description: string;
   allowed_senders: string[];
+  allowed_recipients: string[];
   rate_per_hour: number;
   enabled: boolean;
   created_at: string;
@@ -30,6 +33,7 @@ export interface CredentialCreate {
   username: string;
   description: string;
   allowed_senders: string[];
+  allowed_recipients: string[];
   rate_per_hour: number;
   enabled: boolean;
 }
@@ -101,8 +105,17 @@ export interface Token {
   last_used_at: string | null;
   last_used_ip: string;
   revoked_at: string | null;
+  credential_id: number | null;
+  can_create_tokens: boolean;
 }
-export interface TokenCreate { name: string; scope: Scope; expires_at: string | null }
+export interface TokenEmail { address: string; recipients: string[]; rate_per_hour: number }
+export interface TokenCreate {
+  name: string;
+  scope: Scope;
+  expires_at: string | null;
+  can_create_tokens: boolean;
+  email?: TokenEmail;
+}
 export interface TokenSecret { token: Token; secret: string }
 
 export interface HourCount { hour: string; sent: number; failed: number; rejected: number }
@@ -124,5 +137,7 @@ export interface Overview {
   mcp: { auth: ('token' | 'oauth')[]; oauth_scope: 'read' | 'write' };
   version: string;
 }
+export type McpAccess = 'read' | 'write' | 'send_email' | 'create_tokens';
+export interface McpTool { name: string; title: string; description: string; access: McpAccess; input_schema: Schema }
 export interface UpstreamTest { ok: boolean; message: string; duration_ms: number }
 export interface Page<T> { items: T[]; next_before: number | null }

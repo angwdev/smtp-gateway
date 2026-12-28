@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
 import { LoginForm } from './LoginForm';
 
-const initial = { username: 'nextcloud', description: 'File sync', allowed_senders: [], rate_per_hour: 0, enabled: true };
+const initial = { username: 'nextcloud', description: 'File sync', allowed_senders: [], allowed_recipients: [], rate_per_hour: 0, enabled: true };
 
 function renderForm(props: Partial<Parameters<typeof LoginForm>[0]> = {}) {
   const onSubmit = vi.fn();

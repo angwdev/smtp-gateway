@@ -414,12 +414,35 @@ With an API token, most clients name the settings like this:
 | `list_audit_events` | `read` | Who changed what, when and from where |
 | `set_login_enabled` | `write` | Turns a login on or off |
 | `test_upstream` | `write` | Connects and signs in to the upstream server |
+| `get_my_email`, `send_email` | agent | Its own address and limits; sends a plain-text email from it |
+| `create_token` | allowed to | Creates a read-only token that expires within 24 hours |
 
-A `read` token or sign-in does not see the last two. Creating a login, replacing its password and
-deleting it are left out on purpose: a password must not end up in a chat history.
+A token or sign-in only sees the tools it may use; the panel's *MCP docs* page lists them with
+their input. Creating a login, replacing its password and deleting it are left out on purpose: a
+password must not end up in a chat history.
 Subjects, addresses, headers and server replies are written by outsiders and can hold
 text meant to steer an assistant. Prefer a `read` token, and know that this data goes
 to whoever runs the model. Every tool call is written to the audit log.
+
+### An email address for an agent
+
+Under *API tokens*, *AI agent with its own email address* creates a token together with a login
+that is named after the address. The agent sends with `send_email`, and these limits hold
+whatever it is told to do:
+
+- it always sends from its own address;
+- it can write only to the addresses and domains you list. `*` allows anyone;
+- it stops at the hourly limit (20 unless you change it), and at 10 recipients per email;
+- its token is read only, so it cannot change these limits.
+
+The upstream server must allow the gateway's account to send from that address. Every email is
+listed under *Messages*, without its text. Turn off the login or revoke the token to stop the agent.
+The gateway does not receive mail, so the agent cannot read replies.
+
+A token can also be allowed to create tokens for scripts or other agents, off by default. Those are
+read only, last 24 hours at most, cannot send email or create more tokens, and are revoked together
+with the token that made them. At most 10 are active at a time. The new token appears in the
+assistant's chat.
 
 ### OAuth sign-in
 
@@ -655,6 +678,7 @@ erDiagram
         text username UK
         text secret_hash "SHA-256"
         text allowed_senders
+        text allowed_recipients
         int rate_per_hour
         int enabled
         int sent_count
@@ -688,6 +712,9 @@ erDiagram
         text scope "read or write"
         int expires_at
         int revoked_at
+        int credential_id "login it sends email with"
+        int can_create_tokens
+        int parent_id "token that created it"
     }
     sessions {
         text id_hash PK "SHA-256"

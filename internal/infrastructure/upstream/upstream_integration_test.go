@@ -236,3 +236,84 @@ func TestProbeFails(t *testing.T) {
 	_, err := upstream.New(cfgFor("127.0.0.1", 1, "none")).Probe(context.Background())
 	require.Error(t, err)
 }
+
+// scriptedServer answers DATA as told and remembers the envelope.
+type scriptedServer struct {
+	fakeSession
+	data func() error
+	from string
+	rcpt int
+}
+
+func (s *scriptedServer) NewSession(*gosmtp.Conn) (gosmtp.Session, error) { return s, nil }
+func (s *scriptedServer) Mail(from string, _ *gosmtp.MailOptions) error {
+	if from == "bad@example.com" {
+		return &gosmtp.SMTPError{Code: 553, EnhancedCode: gosmtp.EnhancedCode{5, 7, 1}, Message: "Sender address rejected"}
+	}
+	s.from = from
+	return nil
+}
+
+func (s *scriptedServer) Rcpt(to string, _ *gosmtp.RcptOptions) error {
+	if to == "nobody@example.com" {
+		return &gosmtp.SMTPError{Code: 550, EnhancedCode: gosmtp.EnhancedCode{5, 1, 1}, Message: "No such user"}
+	}
+	s.rcpt++
+	return nil
+}
+
+func (s *scriptedServer) Data(r io.Reader) error {
+	_, _ = io.Copy(io.Discard, r)
+	return s.data()
+}
+
+func TestSend(t *testing.T) {
+	server := &scriptedServer{data: func() error { return nil }}
+	srv := gosmtp.NewServer(server)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	go srv.Serve(ln) //nolint:errcheck // ends with Close below
+	t.Cleanup(func() { _ = srv.Close() })
+	cfg := config.Upstream{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, TLSMode: "none", HeloName: "gw.test", Timeout: 5 * time.Second}
+	ctx, msg := context.Background(), []byte("Subject: hi\r\n\r\nhello\r\n")
+	two := []string{"a@example.com", "b@example.com"}
+
+	reply, err := upstream.New(cfg).Send(ctx, "agent@example.com", two, msg)
+	require.NoError(t, err)
+	assert.NotEmpty(t, reply)
+	assert.Equal(t, "agent@example.com", server.from)
+	assert.Equal(t, 2, server.rcpt)
+
+	_, err = upstream.New(cfg).Send(ctx, "bad@example.com", two, msg)
+	require.ErrorContains(t, err, "Sender address rejected")
+	_, err = upstream.New(cfg).Send(ctx, "agent@example.com", []string{"a@example.com", "nobody@example.com"}, msg)
+	require.ErrorContains(t, err, "nobody@example.com")
+
+	fixed := cfg
+	fixed.EnvelopeFrom = "bounce@example.com"
+	_, err = upstream.New(fixed).Send(ctx, "agent@example.com", two, msg)
+	require.NoError(t, err)
+	assert.Equal(t, "bounce@example.com", server.from)
+
+	server.data = func() error {
+		return &gosmtp.SMTPError{Code: 554, EnhancedCode: gosmtp.EnhancedCode{5, 7, 1}, Message: "Looks like spam"}
+	}
+	_, err = upstream.New(cfg).Send(ctx, "agent@example.com", two, msg)
+	require.ErrorContains(t, err, "Looks like spam")
+	assert.NotContains(t, err.Error(), "may have been delivered")
+
+	// The server takes the message and goes quiet: the caller must learn that
+	// a second try could send it twice.
+	quiet := make(chan struct{})
+	t.Cleanup(func() { close(quiet) })
+	server.data = func() error { <-quiet; return nil }
+	short, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel()
+	_, err = upstream.New(cfg).Send(short, "agent@example.com", two, msg)
+	require.ErrorContains(t, err, "may have been delivered")
+
+	gone := cfg
+	gone.Port = 1
+	_, err = upstream.New(gone).Send(ctx, "agent@example.com", two, msg)
+	require.ErrorContains(t, err, "connect")
+}

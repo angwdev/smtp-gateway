@@ -138,12 +138,14 @@ func TestDocumentMatchesTheEncodedTypes(t *testing.T) {
 		"AuditChange": reflect.TypeFor[AuditChangeResponse](), "Token": reflect.TypeFor[TokenResponse](),
 		"TokenSecret": reflect.TypeFor[TokenSecretResponse](), "Overview": reflect.TypeFor[OverviewResponse](),
 		"UpstreamTest": reflect.TypeFor[upstreamTestResponse](), "Session": reflect.TypeFor[SessionResponse](),
+		"McpTool": reflect.TypeFor[McpToolResponse](),
 	} {
 		require.Contains(t, doc.Components.Schemas, name)
 		doc.compare(t, name, doc.Components.Schemas[name], typ, false)
 	}
 	for name, typ := range map[string]reflect.Type{
 		"CredentialCreate": reflect.TypeFor[CredentialCreateRequest](), "CredentialPatch": reflect.TypeFor[CredentialPatchRequest](),
+		"TokenCreate": reflect.TypeFor[TokenCreateRequest](),
 	} {
 		doc.compare(t, name, doc.Components.Schemas[name], typ, true)
 	}

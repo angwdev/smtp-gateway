@@ -15,6 +15,7 @@ const MessageDetail = lazy(() => import('../pages/MessageDetail').then((m) => ({
 const Audit = lazy(() => import('../pages/Audit').then((m) => ({ default: m.Audit })));
 const Tokens = lazy(() => import('../pages/Tokens').then((m) => ({ default: m.Tokens })));
 const ApiDocs = lazy(() => import('../pages/ApiDocs').then((m) => ({ default: m.ApiDocs })));
+const McpDocs = lazy(() => import('../pages/McpDocs').then((m) => ({ default: m.McpDocs })));
 const More = lazy(() => import('../pages/More').then((m) => ({ default: m.More })));
 
 function CredentialRedirect({ suffix }: { suffix: string }) {
@@ -36,6 +37,7 @@ export function AppRoutes() {
         <Route path="audit" element={<Audit />} />
         <Route path="tokens" element={<Tokens />} />
         <Route path="docs" element={<ApiDocs />} />
+        <Route path="mcp-docs" element={<McpDocs />} />
         <Route path="more" element={<More />} />
         <Route path="logs" element={<Navigate replace to="/messages" />} />
         <Route path="credentials/new" element={<Navigate replace to="/logins/new" />} />

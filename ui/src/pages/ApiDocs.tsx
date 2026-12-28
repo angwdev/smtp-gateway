@@ -1,10 +1,9 @@
 import Button from '@mui/material/Button';
 import { Link } from 'react-router';
 
-import { useApiSpec, useOverview } from '../api/hooks';
+import { useApiSpec } from '../api/hooks';
 import { EndpointRow } from '../components/EndpointRow';
 import { Facts } from '../components/Facts';
-import { McpSection } from '../components/McpSection';
 import { Mono } from '../components/Mono';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Section';
@@ -13,21 +12,17 @@ import { endpointsOf } from '../lib/openapi';
 
 export function ApiDocs() {
   const spec = useApiSpec();
-  const overview = useOverview();
-  const origin = window.location.origin;
-  const baseUrl = `${origin}/api/v1`;
+  const baseUrl = `${window.location.origin}/api/v1`;
 
   if (spec.isPending) return <Loading label="Loading the API docs…" />;
   if (spec.isError) return <Failure error={spec.error} onRetry={() => void spec.refetch()} />;
-  if (overview.isPending) return <Loading label="Loading the API docs…" />;
-  if (overview.isError) return <Failure error={overview.error} onRetry={() => void overview.refetch()} />;
   const doc = spec.data;
 
   return (
     <div>
       <PageHeader
         title="API docs"
-        description="Read the logs and manage logins from a script, or give an AI assistant access over MCP."
+        description="Read the logs and manage logins from a script. For AI assistants, see the MCP docs."
         action={<Button component={Link} to="/tokens" variant="outlined">Manage tokens</Button>}
       />
 
@@ -50,8 +45,6 @@ export function ApiDocs() {
         />
         <p className="mt-4 max-w-prose text-ink2">The examples below read the token from the variable SGW_TOKEN.</p>
       </Section>
-
-      <McpSection settings={overview.data.mcp} url={`${origin}/mcp`} />
 
       {doc.tags.map((tag) => (
         <Section key={tag.name} title={tag.name}>

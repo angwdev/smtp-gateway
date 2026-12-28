@@ -17,19 +17,21 @@ func NewCredentialHandler(uc *appcred.Handler) *CredentialHandler { return &Cred
 
 // CredentialCreateRequest is the body of POST /credentials.
 type CredentialCreateRequest struct {
-	Username       string   `json:"username" binding:"required"`
-	Description    string   `json:"description"`
-	AllowedSenders []string `json:"allowed_senders"`
-	RatePerHour    int      `json:"rate_per_hour"`
-	Enabled        *bool    `json:"enabled"` // default true
+	Username          string   `json:"username" binding:"required"`
+	Description       string   `json:"description"`
+	AllowedSenders    []string `json:"allowed_senders"`
+	AllowedRecipients []string `json:"allowed_recipients"`
+	RatePerHour       int      `json:"rate_per_hour"`
+	Enabled           *bool    `json:"enabled"` // default true
 }
 
 // CredentialPatchRequest is the body of PATCH /credentials/:id.
 type CredentialPatchRequest struct {
-	Description    *string   `json:"description"`
-	AllowedSenders *[]string `json:"allowed_senders"`
-	RatePerHour    *int      `json:"rate_per_hour"`
-	Enabled        *bool     `json:"enabled"`
+	Description       *string   `json:"description"`
+	AllowedSenders    *[]string `json:"allowed_senders"`
+	AllowedRecipients *[]string `json:"allowed_recipients"`
+	RatePerHour       *int      `json:"rate_per_hour"`
+	Enabled           *bool     `json:"enabled"`
 }
 
 // SecretResponse carries a one-time secret next to its credential.
@@ -61,7 +63,7 @@ func (h *CredentialHandler) Create(c *gin.Context) {
 	}
 	enabled := req.Enabled == nil || *req.Enabled
 	cred, secret, err := h.uc.Create(c.Request.Context(), appcred.CreateCommand{
-		Username: req.Username, Description: req.Description, AllowedSenders: req.AllowedSenders,
+		Username: req.Username, Description: req.Description, AllowedSenders: req.AllowedSenders, AllowedRecipients: req.AllowedRecipients,
 		RatePerHour: req.RatePerHour, Enabled: enabled, CreatedBy: middleware.PrincipalOf(c).Name,
 	})
 	if err != nil {
@@ -101,7 +103,7 @@ func (h *CredentialHandler) Patch(c *gin.Context) {
 		return
 	}
 	cred, err := h.uc.Update(c.Request.Context(), appcred.UpdateCommand{
-		ID: id, Description: req.Description, AllowedSenders: req.AllowedSenders, RatePerHour: req.RatePerHour, Enabled: req.Enabled,
+		ID: id, Description: req.Description, AllowedSenders: req.AllowedSenders, AllowedRecipients: req.AllowedRecipients, RatePerHour: req.RatePerHour, Enabled: req.Enabled,
 	})
 	if err != nil {
 		middleware.Fail(c, err)

@@ -26,6 +26,7 @@ const DATA_ROUTES: RouteCase[] = [
   { name: 'audit', path: '/audit', heading: 'Audit' },
   { name: 'tokens', path: '/tokens', heading: 'API tokens' },
   { name: 'docs', path: '/docs', heading: 'API docs' },
+  { name: 'mcp-docs', path: '/mcp-docs', heading: 'MCP docs' },
   { name: 'more', path: '/more', heading: 'More' },
   { name: 'signed-out', path: '/signed-out', heading: "You're signed out" },
   { name: 'signed-out-error', path: '/signed-out#error=Your%20account%20is%20not%20allowed', heading: 'Sign-in did not work' },
@@ -145,6 +146,36 @@ test.describe('audit expanded detail', () => {
         const label = `audit-open-${viewport.name}-${theme}`;
         await checkPage(page, label, viewport);
         await page.screenshot({ path: `shots-out/${label}.png`, fullPage: true });
+      });
+    }
+  }
+});
+
+test.describe('states of the agent pages', () => {
+  for (const viewport of VIEWPORTS) {
+    for (const theme of THEMES) {
+      const at = `${viewport.name}-${theme}`;
+      test.beforeEach(async ({ page }) => { await mockApi(page); });
+
+      test(`mcp-docs-open-${at}`, async ({ page }) => {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.addInitScript((mode) => localStorage.setItem('mui-mode', mode), theme);
+        await page.goto('/mcp-docs');
+        await page.getByRole('button', { name: /send_email$/ }).click();
+        await expect(page.getByText('Input', { exact: true })).toBeVisible();
+        await checkPage(page, `mcp-docs-open-${at}`, viewport);
+        await page.screenshot({ path: `shots-out/mcp-docs-open-${at}.png`, fullPage: true });
+      });
+
+      test(`tokens-agent-${at}`, async ({ page }) => {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.addInitScript((mode) => localStorage.setItem('mui-mode', mode), theme);
+        await page.goto('/tokens');
+        await page.getByRole('button', { name: 'New token' }).click();
+        await page.getByRole('radio', { name: /^AI agent/ }).click();
+        await expect(page.getByLabel('May write to')).toBeVisible();
+        await expect(page.getByRole('radio', { checked: true })).toHaveCount(1);
+        await page.screenshot({ path: `shots-out/tokens-agent-${at}.png`, animations: 'disabled' });
       });
     }
   }

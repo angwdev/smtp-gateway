@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 
+import mcpTools from '../src/test/mcp-tools.json' with { type: 'json' };
 import { realSpec } from '../src/test/spec';
 
 import type {
@@ -46,12 +47,12 @@ export const OVERVIEW: Overview = {
 const LONG_DESCRIPTION = 'Backs the nightly export job that mirrors invoices to the archive bucket every night at two';
 
 export const CREDENTIALS: Credential[] = [
-  { id: 11, username: 'nextcloud', description: 'File sync', allowed_senders: [], rate_per_hour: 0, enabled: true, created_at: '2026-09-01T09:00:00Z', created_by: 'ana@example.com', updated_at: '2026-09-01T09:00:00Z', last_used_at: '2026-11-17T09:50:00Z', last_used_ip: '203.0.113.9', sent_count: 180 },
-  { id: 12, username: 'grafana', description: 'Alert e-mails', allowed_senders: ['@example.com'], rate_per_hour: 50, enabled: true, created_at: '2026-09-02T09:00:00Z', created_by: 'ana@example.com', updated_at: '2026-09-02T09:00:00Z', last_used_at: '2026-11-17T10:00:00Z', last_used_ip: '203.0.113.9', sent_count: 20 },
-  { id: 13, username: 'leaked-app', description: 'Turned off after a leak', allowed_senders: [], rate_per_hour: 0, enabled: false, created_at: '2026-09-03T09:00:00Z', created_by: 'ana@example.com', updated_at: '2026-11-01T09:00:00Z', last_used_at: '2026-10-30T09:00:00Z', last_used_ip: '203.0.113.5', sent_count: 4 },
-  { id: 14, username: 'nightly-export', description: LONG_DESCRIPTION, allowed_senders: ['@*.example.com'], rate_per_hour: 5, enabled: true, created_at: '2026-09-04T09:00:00Z', created_by: 'ana@example.com', updated_at: '2026-09-04T09:00:00Z', last_used_at: '2026-11-16T02:00:00Z', last_used_ip: '203.0.113.11', sent_count: 8 },
-  { id: 15, username: 'never-used', description: 'Provisioned, not wired up yet', allowed_senders: [], rate_per_hour: 0, enabled: true, created_at: '2026-11-10T09:00:00Z', created_by: 'ana@example.com', updated_at: '2026-11-10T09:00:00Z', last_used_at: null, last_used_ip: '', sent_count: 0 },
-  { id: 16, username: 'ci-notify', description: 'Build pipeline notifications', allowed_senders: [], rate_per_hour: 0, enabled: true, created_at: '2026-10-01T09:00:00Z', created_by: 'ana@example.com', updated_at: '2026-10-01T09:00:00Z', last_used_at: '2026-11-17T09:00:00Z', last_used_ip: '203.0.113.20', sent_count: 60 },
+  { id: 11, username: 'nextcloud', description: 'File sync', allowed_senders: [], allowed_recipients: [], rate_per_hour: 0, enabled: true, created_at: '2026-09-01T09:00:00Z', created_by: 'ana@example.com', updated_at: '2026-09-01T09:00:00Z', last_used_at: '2026-11-17T09:50:00Z', last_used_ip: '203.0.113.9', sent_count: 180 },
+  { id: 12, username: 'grafana', description: 'Alert e-mails', allowed_senders: ['@example.com'], allowed_recipients: [], rate_per_hour: 50, enabled: true, created_at: '2026-09-02T09:00:00Z', created_by: 'ana@example.com', updated_at: '2026-09-02T09:00:00Z', last_used_at: '2026-11-17T10:00:00Z', last_used_ip: '203.0.113.9', sent_count: 20 },
+  { id: 13, username: 'leaked-app', description: 'Turned off after a leak', allowed_senders: [], allowed_recipients: [], rate_per_hour: 0, enabled: false, created_at: '2026-09-03T09:00:00Z', created_by: 'ana@example.com', updated_at: '2026-11-01T09:00:00Z', last_used_at: '2026-10-30T09:00:00Z', last_used_ip: '203.0.113.5', sent_count: 4 },
+  { id: 14, username: 'nightly-export', description: LONG_DESCRIPTION, allowed_senders: ['@*.example.com'], allowed_recipients: [], rate_per_hour: 5, enabled: true, created_at: '2026-09-04T09:00:00Z', created_by: 'ana@example.com', updated_at: '2026-09-04T09:00:00Z', last_used_at: '2026-11-16T02:00:00Z', last_used_ip: '203.0.113.11', sent_count: 8 },
+  { id: 15, username: 'never-used', description: 'Provisioned, not wired up yet', allowed_senders: [], allowed_recipients: [], rate_per_hour: 0, enabled: true, created_at: '2026-11-10T09:00:00Z', created_by: 'ana@example.com', updated_at: '2026-11-10T09:00:00Z', last_used_at: null, last_used_ip: '', sent_count: 0 },
+  { id: 16, username: 'ci-notify', description: 'Build pipeline notifications', allowed_senders: [], allowed_recipients: [], rate_per_hour: 0, enabled: true, created_at: '2026-10-01T09:00:00Z', created_by: 'ana@example.com', updated_at: '2026-10-01T09:00:00Z', last_used_at: '2026-11-17T09:00:00Z', last_used_ip: '203.0.113.20', sent_count: 60 },
 ];
 
 const LONG_SUBJECT = 'Weekly report for the week that had the migration, the outage, the retro, the fix and the follow-up fix: everything you need to know about it';
@@ -164,9 +165,10 @@ function auditEvents(): AuditEvent[] {
 export const AUDIT: AuditEvent[] = auditEvents();
 
 export const TOKENS: Token[] = [
-  { id: 1, name: 'read-only-script', hint: 'a1B2', scope: 'read', created_at: '2026-10-01T00:00:00Z', created_by: 'ana@example.com', expires_at: null, last_used_at: '2026-11-17T09:00:00Z', last_used_ip: '203.0.113.30', revoked_at: null },
-  { id: 2, name: 'grafana', hint: 'x9Qk', scope: 'write', created_at: '2026-10-05T00:00:00Z', created_by: 'ana@example.com', expires_at: '2027-01-01T23:59:59Z', last_used_at: '2026-11-17T08:00:00Z', last_used_ip: '203.0.113.31', revoked_at: null },
-  { id: 3, name: 'old-deploy-hook', hint: 'z7Lp', scope: 'write', created_at: '2026-08-01T00:00:00Z', created_by: 'ana@example.com', expires_at: null, last_used_at: '2026-09-01T00:00:00Z', last_used_ip: '203.0.113.32', revoked_at: '2026-10-01T00:00:00Z' },
+  { id: 1, name: 'read-only-script', hint: 'a1B2', scope: 'read', created_at: '2026-10-01T00:00:00Z', created_by: 'ana@example.com', expires_at: null, last_used_at: '2026-11-17T09:00:00Z', last_used_ip: '203.0.113.30', revoked_at: null, credential_id: null, can_create_tokens: false },
+  { id: 2, name: 'grafana', hint: 'x9Qk', scope: 'write', created_at: '2026-10-05T00:00:00Z', created_by: 'ana@example.com', expires_at: '2027-01-01T23:59:59Z', last_used_at: '2026-11-17T08:00:00Z', last_used_ip: '203.0.113.31', revoked_at: null, credential_id: null, can_create_tokens: false },
+  { id: 4, name: 'report-agent', hint: 'q3Wm', scope: 'read', created_at: '2026-10-08T00:00:00Z', created_by: 'ana@example.com', expires_at: null, last_used_at: '2026-11-17T08:30:00Z', last_used_ip: '203.0.113.33', revoked_at: null, credential_id: 17, can_create_tokens: true },
+  { id: 3, name: 'old-deploy-hook', hint: 'z7Lp', scope: 'write', created_at: '2026-08-01T00:00:00Z', created_by: 'ana@example.com', expires_at: null, last_used_at: '2026-09-01T00:00:00Z', last_used_ip: '203.0.113.32', revoked_at: '2026-10-01T00:00:00Z', credential_id: null, can_create_tokens: false },
 ];
 
 const SPEC = realSpec();
@@ -241,6 +243,7 @@ export async function mockApi(page: Page, overrides: MockOverrides = {}): Promis
       return json(200, page1(filtered, before ? Number(before) : undefined));
     }
 
+    if (path === '/mcp/tools') return json(200, mcpTools);
     if (path === '/openapi.json') return json(200, SPEC);
 
     if (path === '/tokens' && method === 'GET') return json(200, { items: empty ? [] : TOKENS });

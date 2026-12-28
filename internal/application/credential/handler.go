@@ -39,15 +39,12 @@ var dummyHash = shared.HashSecret("dummy-secret-for-timing")
 
 // snapshot is the audited view of a credential. It never includes the secret.
 func snapshot(c *domain.Credential) map[string]any {
-	senders := []string(c.AllowedSenders)
-	if senders == nil {
-		senders = []string{}
-	}
 	return map[string]any{
-		"description":     c.Description,
-		"allowed_senders": senders,
-		"rate_per_hour":   c.RatePerHour,
-		"enabled":         c.Enabled,
+		"description":        c.Description,
+		"allowed_senders":    append([]string{}, c.AllowedSenders...),
+		"allowed_recipients": append([]string{}, c.AllowedRecipients...),
+		"rate_per_hour":      c.RatePerHour,
+		"enabled":            c.Enabled,
 	}
 }
 
@@ -63,15 +60,43 @@ func (h *Handler) record(ctx context.Context, action string, c *domain.Credentia
 //
 //nolint:gocritic // hugeParam: keep plan's value API
 func (h *Handler) Create(ctx context.Context, cmd CreateCommand) (*domain.Credential, string, error) {
-	c, secret, err := domain.New(cmd.Username, cmd.Description, cmd.AllowedSenders, cmd.RatePerHour, cmd.Enabled, cmd.CreatedBy, h.now())
+	c, secret, err := domain.New(cmd.Username, cmd.Description, cmd.AllowedSenders, cmd.AllowedRecipients, cmd.RatePerHour, cmd.Enabled, cmd.CreatedBy, h.now())
 	if err != nil {
 		return nil, "", err
 	}
+	if err := h.store(ctx, c); err != nil {
+		return nil, "", err
+	}
+	return c, secret, nil
+}
+
+func (h *Handler) store(ctx context.Context, c *domain.Credential) error {
 	if err := h.repo.Create(ctx, c); err != nil {
-		return nil, "", fmt.Errorf("create credential: %w", err)
+		return fmt.Errorf("create credential: %w", err)
 	}
 	h.record(ctx, "credential.create", c, nil, snapshot(c))
-	return c, secret, nil
+	return nil
+}
+
+// CreateAgent stores the credential of an AI agent. Its password is not
+// returned: the agent sends through its API token.
+//
+//nolint:gocritic // hugeParam: same value API as Create
+func (h *Handler) CreateAgent(ctx context.Context, cmd CreateAgentCommand) (*domain.Credential, error) {
+	if !shared.IsAddress(cmd.Address) {
+		return nil, shared.Invalid("address", "Enter one full address, such as agent@example.com.")
+	}
+	c, _, err := domain.New(cmd.Address, cmd.Description, []string{cmd.Address}, cmd.Recipients, cmd.RatePerHour, true, cmd.CreatedBy, h.now())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := c.AgentSender(); err != nil {
+		return nil, err
+	}
+	if err := h.store(ctx, c); err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 // Get returns one credential.
@@ -101,7 +126,7 @@ func (h *Handler) Update(ctx context.Context, cmd UpdateCommand) (*domain.Creden
 		return nil, fmt.Errorf("update credential: %w", err)
 	}
 	before := snapshot(c)
-	if err := c.Apply(cmd.Description, cmd.AllowedSenders, cmd.RatePerHour, cmd.Enabled, h.now()); err != nil {
+	if err := c.Apply(cmd.Description, cmd.AllowedSenders, cmd.AllowedRecipients, cmd.RatePerHour, cmd.Enabled, h.now()); err != nil {
 		return nil, err
 	}
 	after := snapshot(c)

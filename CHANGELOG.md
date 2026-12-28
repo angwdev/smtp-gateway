@@ -22,6 +22,12 @@
 - **OAuth sign-in for MCP**, next to API tokens. `MCP_AUTH` turns on `token`, `oauth`,
   both or neither, and `MCP_OAUTH_SCOPE` limits what a sign-in can do (read-only by
   default). It uses the panel's identity provider and its list of allowed people.
+- **An email address for an AI agent.** Its token comes with a login: it sends plain-text
+  email from one address, only to the people you list, up to an hourly limit.
+- An agent can be allowed to create read-only tokens that expire within 24 hours.
+- **Allowed recipients** for every login, also on the SMTP ports. Empty means anyone, as
+  before.
+- **MCP docs** page in the panel, built from the server's own list of tools.
 - **API docs** page in the panel, built from the OpenAPI document.
 - `GET /api/v1/openapi.json`, the OpenAPI document as JSON.
 

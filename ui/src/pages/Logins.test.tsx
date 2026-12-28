@@ -8,7 +8,7 @@ const SESSION = { auth: 'session', user: { email: 'ana@example.com', name: 'Ana 
 
 function credential(overrides: Partial<Record<string, unknown>> = {}) {
   return {
-    id: 11, username: 'nextcloud', description: 'File sync', allowed_senders: [], rate_per_hour: 0, enabled: true,
+    id: 11, username: 'nextcloud', description: 'File sync', allowed_senders: [], allowed_recipients: [], rate_per_hour: 0, enabled: true,
     created_at: '2026-10-01T00:00:00Z', created_by: 'ana@example.com', updated_at: '2026-10-01T00:00:00Z',
     last_used_at: '2026-11-17T00:00:00Z', last_used_ip: '203.0.113.9', sent_count: 12, ...overrides,
   };

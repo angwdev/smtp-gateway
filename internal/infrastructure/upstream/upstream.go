@@ -103,6 +103,55 @@ func newClient(conn net.Conn, timeout time.Duration) *smtp.Client {
 	return c
 }
 
+// stepTimeout bounds each step of Send up to the message itself, because
+// someone is waiting for the answer to an HTTP request.
+const stepTimeout = 10 * time.Second
+
+// Send delivers one complete message and returns the server's reply. It is
+// all or nothing: when one recipient is refused nobody gets the message.
+func (u *Client) Send(ctx context.Context, from string, rcpts []string, msg []byte) (string, error) {
+	if u.cfg.EnvelopeFrom != "" {
+		from = u.cfg.EnvelopeFrom
+	}
+	quick := &Client{cfg: u.cfg}
+	quick.cfg.Timeout = min(u.cfg.Timeout, stepTimeout)
+	c, err := quick.Dial(ctx)
+	if err != nil {
+		return "", fmt.Errorf("connect: %w", err)
+	}
+	// The SMTP client does not take a context; closing the connection ends
+	// whatever it is waiting for.
+	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
+	defer stop()
+	defer func() { _ = c.Close() }()
+
+	if err := c.Mail(from, nil); err != nil {
+		return "", fmt.Errorf("sender: %w", err)
+	}
+	for _, r := range rcpts {
+		if err := c.Rcpt(r, nil); err != nil {
+			return "", fmt.Errorf("recipient %s: %w", r, err)
+		}
+	}
+	w, err := c.Data()
+	if err != nil {
+		return "", fmt.Errorf("message: %w", err)
+	}
+	if _, err := w.Write(msg); err != nil {
+		return "", fmt.Errorf("message: %w", err)
+	}
+	resp, err := w.CloseWithResponse()
+	var refused *smtp.SMTPError
+	if errors.As(err, &refused) {
+		return "", fmt.Errorf("message: %w", err)
+	}
+	if err != nil {
+		return "", fmt.Errorf("no answer after the message was handed over, so it may have been delivered: %w", err)
+	}
+	_ = c.Quit()
+	return resp.StatusText, nil
+}
+
 // Probe connects, authenticates and disconnects, reporting how long it took.
 func (u *Client) Probe(ctx context.Context) (time.Duration, error) {
 	start := time.Now()

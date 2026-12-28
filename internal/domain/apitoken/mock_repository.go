@@ -55,6 +55,20 @@ func (mr *MockRepositoryMockRecorder) Create(ctx, t any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockRepository)(nil).Create), ctx, t)
 }
 
+// DeleteExpiredChildren mocks base method.
+func (m *MockRepository) DeleteExpiredChildren(ctx context.Context, parentID int64, now time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteExpiredChildren", ctx, parentID, now)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteExpiredChildren indicates an expected call of DeleteExpiredChildren.
+func (mr *MockRepositoryMockRecorder) DeleteExpiredChildren(ctx, parentID, now any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExpiredChildren", reflect.TypeOf((*MockRepository)(nil).DeleteExpiredChildren), ctx, parentID, now)
+}
+
 // FindByHash mocks base method.
 func (m *MockRepository) FindByHash(ctx context.Context, hash string) (*Token, error) {
 	m.ctrl.T.Helper()

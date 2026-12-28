@@ -107,6 +107,12 @@ export function fieldsOf(doc: OpenApiDoc, node: Schema, prefix = ''): Field[] {
   });
 }
 
+// The arguments of an MCP tool. Its schema stands alone, and calls a list
+// that may be left out "or null", which says nothing to a reader.
+export function toolFields(schema: Schema): Field[] {
+  return fieldsOf({ tags: [], paths: {}, components: {} }, schema).map((f) => ({ ...f, type: f.type.replace(/ or null$/, '') }));
+}
+
 export const jsonSchema = (content: Content | undefined): Schema | undefined => content?.content?.['application/json']?.schema;
 
 function exampleBody(doc: OpenApiDoc, node: Schema): Record<string, unknown> {

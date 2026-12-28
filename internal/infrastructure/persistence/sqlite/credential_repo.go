@@ -82,11 +82,12 @@ func (r *CredentialRepository) update(ctx context.Context, id int64, what string
 // Update saves the editable fields.
 func (r *CredentialRepository) Update(ctx context.Context, c *credential.Credential) error {
 	return r.update(ctx, c.ID, "update credential", map[string]any{
-		"description":     c.Description,
-		"allowed_senders": strings.Join(c.AllowedSenders, "\n"),
-		"rate_per_hour":   c.RatePerHour,
-		"enabled":         c.Enabled,
-		"updated_at":      c.UpdatedAt.Unix(),
+		"description":        c.Description,
+		"allowed_senders":    strings.Join(c.AllowedSenders, "\n"),
+		"allowed_recipients": strings.Join(c.AllowedRecipients, "\n"),
+		"rate_per_hour":      c.RatePerHour,
+		"enabled":            c.Enabled,
+		"updated_at":         c.UpdatedAt.Unix(),
 	})
 }
 
@@ -100,14 +101,21 @@ func (r *CredentialRepository) Touch(ctx context.Context, id int64, ip string, a
 	return r.update(ctx, id, "touch credential", map[string]any{"last_used_at": at.Unix(), "last_used_ip": ip})
 }
 
-// Delete removes the credential. Its messages stay (credential_id becomes NULL).
+// Delete removes the credential. Its messages stay (credential_id becomes
+// NULL), and a token that sent email with it can no longer send.
 func (r *CredentialRepository) Delete(ctx context.Context, id int64) error {
-	res := r.db.Write.WithContext(ctx).Where("id = ?", id).Delete(&credentialModel{})
-	if res.Error != nil {
-		return fmt.Errorf("delete credential %d: %w", id, res.Error)
-	}
-	if res.RowsAffected == 0 {
-		return fmt.Errorf("delete credential %d: %w", id, shared.ErrNotFound)
+	err := r.db.Write.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&apiTokenModel{}).Where("credential_id = ?", id).Update("credential_id", nil).Error; err != nil {
+			return err
+		}
+		res := tx.Where("id = ?", id).Delete(&credentialModel{})
+		if res.Error == nil && res.RowsAffected == 0 {
+			return shared.ErrNotFound
+		}
+		return res.Error
+	})
+	if err != nil {
+		return fmt.Errorf("delete credential %d: %w", id, err)
 	}
 	return nil
 }

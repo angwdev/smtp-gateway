@@ -21,6 +21,7 @@ import (
 	appcred "github.com/angwdev/smtp-gateway/internal/application/credential"
 	"github.com/angwdev/smtp-gateway/internal/application/maintenance"
 	appmsg "github.com/angwdev/smtp-gateway/internal/application/message"
+	"github.com/angwdev/smtp-gateway/internal/application/outgoing"
 	appsession "github.com/angwdev/smtp-gateway/internal/application/session"
 	"github.com/angwdev/smtp-gateway/internal/config"
 	"github.com/angwdev/smtp-gateway/internal/infrastructure/acme"
@@ -166,11 +167,11 @@ func buildPanel(ctx context.Context, cfg *config.Config, version string, log *sl
 		Credentials: handler.NewCredentialHandler(creds),
 		Messages:    handler.NewMessageHandler(msgs),
 		Audit:       events,
-		TokenAPI:    handler.NewTokenHandler(tokens),
+		TokenAPI:    handler.NewTokenHandler(tokens, creds),
 		Session:     handler.NewSessionHandler(),
 		Overview:    overview,
 		System:      system,
-		MCP:         handler.NewMCPHandler(overview, events, system),
+		MCP:         handler.NewMCPHandler(overview, events, system, outgoing.NewHandler(creds, msgs, up, log), tokens),
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("build router: %w", err)

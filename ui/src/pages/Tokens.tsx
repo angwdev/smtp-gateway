@@ -4,6 +4,7 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
+import Checkbox from '@mui/material/Checkbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
@@ -15,14 +16,16 @@ import { Link } from 'react-router';
 
 import { ApiError } from '../api/client';
 import { useCreateToken, useRevokeToken, useTokens } from '../api/hooks';
-import type { Scope, TokenSecret } from '../api/types';
+import type { TokenSecret } from '../api/types';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Empty, Failure, Loading } from '../components/States';
 import { Mono } from '../components/Mono';
+import { Notice } from '../components/Notice';
 import { PageHeader } from '../components/PageHeader';
 import { SecretReveal } from '../components/SecretReveal';
 import { CopyButton } from '../components/CopyButton';
 import { formatDateTime, formatRelative, toRFC3339End } from '../lib/format';
+import { parsePatterns } from '../lib/patterns';
 
 const DateField = lazy(() => import('../lib/dates').then((m) => ({ default: m.DateField })));
 
@@ -33,6 +36,8 @@ function expiryNote(expiresAt: string | null, revokedAt: string | null): { text:
   return { text: `${expired ? 'Expired' : 'Expires'} ${formatDateTime(expiresAt)}`, failed: expired };
 }
 
+type Kind = 'read' | 'write' | 'agent';
+
 export function Tokens() {
   const tokens = useTokens();
   const createToken = useCreateToken();
@@ -40,7 +45,11 @@ export function Tokens() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState('');
-  const [scope, setScope] = useState<Scope>('read');
+  const [kind, setKind] = useState<Kind>('read');
+  const [address, setAddress] = useState('');
+  const [recipients, setRecipients] = useState('');
+  const [rate, setRate] = useState('20');
+  const [canCreate, setCanCreate] = useState(false);
   const [expiresDay, setExpiresDay] = useState<string | null>(null);
   const [created, setCreated] = useState<TokenSecret | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<{ id: number; name: string } | null>(null);
@@ -62,17 +71,39 @@ export function Tokens() {
   const closeCreate = () => {
     setCreateOpen(false);
     setName('');
-    setScope('read');
+    setKind('read');
+    setAddress('');
+    setRecipients('');
+    setRate('20');
+    setCanCreate(false);
     setExpiresDay(null);
     setCreated(null);
     createToken.reset();
   };
 
+  const error = createToken.error instanceof ApiError ? createToken.error : undefined;
+  const nameTaken = error?.status === 409;
+  // The server also answers for the login behind an agent's address.
+  const field = error?.field === 'allowed_recipients' ? 'recipients' : error?.field;
+  const fieldError = (name: string) => (field === name ? error?.message : undefined);
+  const shownAtField = nameTaken || ['name', 'address', 'recipients', 'rate_per_hour'].includes(field ?? '');
+
+  const create = () => createToken.mutate(
+    {
+      name,
+      scope: kind === 'write' ? 'write' : 'read',
+      expires_at: expiresDay ? toRFC3339End(expiresDay) : null,
+      can_create_tokens: kind !== 'write' && canCreate,
+      ...(kind === 'agent' && { email: { address: address.trim(), recipients: parsePatterns(recipients), rate_per_hour: Number(rate) || 0 } }),
+    },
+    { onSuccess: setCreated },
+  );
+
   return (
     <div>
       <PageHeader
         title="API tokens"
-        description="Let a script or dashboard read the logs or manage logins without signing in. Every call made with a token is written to the audit log."
+        description="Let a script, a dashboard or an AI assistant in without signing in. Every call made with a token is written to the audit log."
         action={<Button variant="contained" onClick={() => setCreateOpen(true)}>New token</Button>}
       />
 
@@ -89,6 +120,14 @@ export function Tokens() {
                   <p className="text-sm text-ink2">
                     {t.scope === 'write' ? 'Read and change' : 'Read only'} · ends in <Mono>{t.hint}</Mono>
                   </p>
+                  {(t.credential_id !== null || t.can_create_tokens) && (
+                    <p className="text-sm text-ink2">
+                      {t.credential_id !== null && (
+                        <Link className="mr-3 inline-flex min-h-11 items-center text-accent underline underline-offset-2" to={`/logins/${t.credential_id}`}>Sends email, see its login</Link>
+                      )}
+                      {t.can_create_tokens && 'Can create read-only tokens'}
+                    </p>
+                  )}
                   <p className="text-sm text-ink2">Created {formatDateTime(t.created_at)} by {t.created_by}</p>
                   <p className="text-sm text-ink2">Last used {formatRelative(t.last_used_at)}{t.last_used_ip ? ` from ${t.last_used_ip}` : ''}</p>
                   <p className={`text-sm ${expiry.failed ? 'text-failed' : 'text-ink2'}`}>
@@ -127,7 +166,8 @@ export function Tokens() {
               <div className="mt-2">
                 <CopyButton value={`curl -H "Authorization: Bearer ***" ${window.location.origin}/api/v1/messages?limit=5`} label="Copy example" />
               </div>
-              <p className="mt-3"><Link className="inline-flex min-h-11 items-center text-accent underline underline-offset-2" to="/docs">API docs</Link></p>
+              <p className="mt-3"><Link className="inline-flex min-h-11 items-center text-accent underline underline-offset-2" to="/docs">API docs</Link>
+                <Link className="ml-6 inline-flex min-h-11 items-center text-accent underline underline-offset-2" to="/mcp-docs">MCP docs</Link></p>
             </SecretReveal>
           ) : (
             <div className="flex flex-col gap-4">
@@ -135,17 +175,56 @@ export function Tokens() {
                 label="Name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                helperText={createToken.error instanceof ApiError && createToken.error.status === 409 ? 'A token with this name already exists.' : 'What will use it, for example grafana.'}
-                error={createToken.error instanceof ApiError && createToken.error.status === 409}
+                helperText={nameTaken ? 'A token with this name already exists.' : fieldError('name') ?? 'What will use it, for example grafana.'}
+                error={nameTaken || !!fieldError('name')}
               />
-              <RadioGroup value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
+              <RadioGroup value={kind} onChange={(e) => setKind(e.target.value as Kind)} aria-label="Access">
                 <FormControlLabel value="read" control={<Radio />} label="Read only: overview, logins, messages, audit" />
                 <FormControlLabel value="write" control={<Radio />} label="Read and change: also create, change and delete logins" />
+                <FormControlLabel value="agent" control={<Radio />} label="AI agent with its own email address: read only, and sends email" />
               </RadioGroup>
+              {kind === 'agent' && (
+                <>
+                  <TextField
+                    label="Email address"
+                    type="email"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    error={!!fieldError('address')}
+                    helperText={fieldError('address') ?? 'The agent always sends from it. Your mail server must allow it. A login with this name is created.'}
+                    autoComplete="off"
+                  />
+                  <TextField
+                    label="May write to"
+                    value={recipients}
+                    onChange={(e) => setRecipients(e.target.value)}
+                    multiline
+                    minRows={2}
+                    error={!!fieldError('recipients')}
+                    helperText={fieldError('recipients') ?? 'One per line: an address or a domain (@example.com). A * allows anyone, which lets a tricked agent send your data to strangers.'}
+                  />
+                  <TextField
+                    label="Emails per hour"
+                    type="number"
+                    value={rate}
+                    onChange={(e) => setRate(e.target.value)}
+                    error={!!fieldError('rate_per_hour')}
+                    helperText={fieldError('rate_per_hour')}
+                    slotProps={{ htmlInput: { min: 1, inputMode: 'numeric' } }}
+                  />
+                </>
+              )}
+              {kind !== 'write' && (
+                <FormControlLabel
+                  control={<Checkbox checked={canCreate} onChange={(e) => setCanCreate(e.target.checked)} />}
+                  label="An AI assistant may use it to create read-only tokens that expire within 24 hours"
+                />
+              )}
               <Suspense fallback={null}>
                 <DateField label="Expires" value={expiresDay} onChange={setExpiresDay} />
               </Suspense>
               <p className="text-sm text-ink2">Leave empty for a token that does not expire.</p>
+              {error && !shownAtField && <Notice kind="error">{error.message}</Notice>}
             </div>
           )}
         </DialogContent>
@@ -155,10 +234,7 @@ export function Tokens() {
             <Button
               variant="contained"
               loading={createToken.isPending}
-              onClick={() => createToken.mutate(
-                { name, scope, expires_at: expiresDay ? toRFC3339End(expiresDay) : null },
-                { onSuccess: setCreated },
-              )}
+              onClick={create}
             >
               Create token
             </Button>
@@ -177,7 +253,7 @@ export function Tokens() {
           if (revokeTarget) revokeToken.mutate(revokeTarget.id, { onSuccess: () => setRevokeTarget(null) });
         }}
       >
-        Anything using this token will be refused at once.
+        Anything using this token, or a token it created, will be refused at once.
       </ConfirmDialog>
     </div>
   );

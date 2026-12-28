@@ -18,7 +18,7 @@ describe('LoginNew', () => {
       'GET /session': [200, SESSION],
       'GET /overview': [200, OVERVIEW],
       'POST /credentials': [201, {
-        credential: { id: 42, username: 'grafana', description: '', allowed_senders: [], rate_per_hour: 0, enabled: true, created_at: '2026-11-17T00:00:00Z', created_by: 'ana@example.com', updated_at: '2026-11-17T00:00:00Z', last_used_at: null, last_used_ip: '', sent_count: 0 },
+        credential: { id: 42, username: 'grafana', description: '', allowed_senders: [], allowed_recipients: [], rate_per_hour: 0, enabled: true, created_at: '2026-11-17T00:00:00Z', created_by: 'ana@example.com', updated_at: '2026-11-17T00:00:00Z', last_used_at: null, last_used_ip: '', sent_count: 0 },
         secret: 's3cret-password',
       }],
     });

@@ -14,7 +14,7 @@ function message(overrides: Partial<Record<string, unknown>> = {}) {
   };
 }
 
-const CREDENTIALS = { items: [{ id: 11, username: 'nextcloud', description: '', allowed_senders: [], rate_per_hour: 0, enabled: true, created_at: '2026-10-01T00:00:00Z', created_by: 'ana@example.com', updated_at: '2026-10-01T00:00:00Z', last_used_at: null, last_used_ip: '', sent_count: 0 }] };
+const CREDENTIALS = { items: [{ id: 11, username: 'nextcloud', description: '', allowed_senders: [], allowed_recipients: [], rate_per_hour: 0, enabled: true, created_at: '2026-10-01T00:00:00Z', created_by: 'ana@example.com', updated_at: '2026-10-01T00:00:00Z', last_used_at: null, last_used_ip: '', sent_count: 0 }] };
 
 describe('Messages', () => {
   it('shows the empty state with no filters', async () => {

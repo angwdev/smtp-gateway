@@ -27,8 +27,9 @@ type Principal struct {
 	Name      string // display name of the user, or the token's name
 	Email     string // users only
 	Scope     apitoken.Scope
-	SessionID string    // raw cookie value, users only (needed to sign out)
-	ExpiresAt time.Time // users only
+	SessionID string          // raw cookie value, users only (needed to sign out)
+	ExpiresAt time.Time       // users only
+	Token     *apitoken.Token // API tokens only: not set for a user or an OAuth sign-in
 }
 
 // The middleware depends on four behaviours, not on packages.
@@ -100,7 +101,7 @@ func Authenticate(sessions SessionResolver, tokens TokenAuthenticator, auditor N
 				return
 			}
 			fails.Reset(ip)
-			principal = &Principal{Kind: KindToken, Name: token.Name, Scope: token.Scope}
+			principal = &Principal{Kind: KindToken, Name: token.Name, Scope: token.Scope, Token: token}
 			meta.Actor, meta.ActorType = token.Name, audit.ActorToken
 		} else {
 			cookie, err := c.Cookie(cookieName)
