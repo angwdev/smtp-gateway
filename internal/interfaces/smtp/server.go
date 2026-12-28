@@ -42,6 +42,14 @@ import (
 // application/message/headers.go.
 const maxHeaderBytes = 64 << 10
 
+// Open connections per listener. An idle one costs memory and needs no login.
+// The limit per address is generous because every app on the same Docker host
+// can arrive from one address.
+const (
+	maxConnsPerIP = 100
+	maxConns      = 300
+)
+
 // Gateway is the client-facing SMTP server.
 type Gateway struct {
 	cfg       *config.Config
@@ -94,15 +102,13 @@ func (g *Gateway) Start(tlsConf *tls.Config) (<-chan error, error) {
 	errc := make(chan error, 2)
 	start := func(addr string, implicitTLS bool) error {
 		s := g.newServer(addr, tlsConf)
-		var ln net.Listener
-		var err error
-		if implicitTLS {
-			ln, err = tls.Listen("tcp", addr, tlsConf)
-		} else {
-			ln, err = (&net.ListenConfig{}).Listen(context.Background(), "tcp", addr)
-		}
+		ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", addr)
 		if err != nil {
 			return err
+		}
+		ln = limiter.LimitConns(ln, maxConnsPerIP, maxConns)
+		if implicitTLS {
+			ln = tls.NewListener(ln, tlsConf)
 		}
 		g.servers = append(g.servers, s)
 		g.listeners = append(g.listeners, ln)
@@ -502,14 +508,27 @@ var addrParser = &mail.AddressParser{WordDecoder: &mime.WordDecoder{
 }}
 
 // headerFrom returns the addresses in the From header. ok is false when a
-// From header is present but cannot be parsed. A missing From is ok: the
-// envelope sender has already been checked.
+// From header is present but cannot be parsed, or when the header block was
+// not read to its end: parsing stops at a malformed line and at
+// maxHeaderBytes, and a From after that point would reach the upstream
+// unchecked. A missing From is ok: the envelope sender has already been
+// checked.
 func headerFrom(header []byte) (addrs []string, ok bool) {
 	h, err := textproto.NewReader(bufio.NewReader(bytes.NewReader(header))).ReadMIMEHeader()
-	if err != nil && len(h) == 0 {
-		return nil, false
+	if err != nil {
+		// io.EOF alone means a message without the blank separator line.
+		complete := errors.Is(err, io.EOF) && len(header) < maxHeaderBytes
+		if !complete || len(h) == 0 {
+			return nil, false
+		}
 	}
-	raw := h.Values("From")
+	var raw []string
+	for name, values := range h {
+		// "From :" is legal in old mail and keeps its space as a map key.
+		if strings.EqualFold(strings.TrimSpace(name), "From") {
+			raw = append(raw, values...)
+		}
+	}
 	for _, v := range raw {
 		list, err := addrParser.ParseList(v)
 		if err != nil {

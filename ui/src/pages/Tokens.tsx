@@ -11,6 +11,7 @@ import TextField from '@mui/material/TextField';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import { Suspense, lazy, useState } from 'react';
+import { Link } from 'react-router';
 
 import { ApiError } from '../api/client';
 import { useCreateToken, useRevokeToken, useTokens } from '../api/hooks';
@@ -126,7 +127,7 @@ export function Tokens() {
               <div className="mt-2">
                 <CopyButton value={`curl -H "Authorization: Bearer ***" ${window.location.origin}/api/v1/messages?limit=5`} label="Copy example" />
               </div>
-              <p className="mt-3"><a href="/api/v1/openapi.yaml">API reference (OpenAPI)</a></p>
+              <p className="mt-3"><Link className="inline-flex min-h-11 items-center text-accent underline underline-offset-2" to="/docs">API docs</Link></p>
             </SecretReveal>
           ) : (
             <div className="flex flex-col gap-4">

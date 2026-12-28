@@ -124,6 +124,19 @@ func Authenticate(sessions SessionResolver, tokens TokenAuthenticator, auditor N
 	}
 }
 
+// RequireBearer refuses a request without a bearer token before Authenticate
+// could fall back to the session cookie. It guards endpoints for programs, so
+// that no web page can ever act through a signed-in browser.
+func RequireBearer() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if _, ok := bearer(c.GetHeader("Authorization")); !ok {
+			Fail(c, shared.ErrUnauthorized)
+			return
+		}
+		c.Next()
+	}
+}
+
 // RequireScope refuses principals whose scope does not cover need.
 func RequireScope(need apitoken.Scope) gin.HandlerFunc {
 	return func(c *gin.Context) {

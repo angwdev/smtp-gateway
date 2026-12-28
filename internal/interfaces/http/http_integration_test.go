@@ -150,9 +150,10 @@ func newEnv(t *testing.T, mutate func(*config.Config)) *env {
 		OIDCIssuer: idp.srv.URL, OIDCClientID: "panel", OIDCClientSecret: "s",
 		OIDCScopes: []string{"openid", "email"}, OIDCGroupsClaim: "groups",
 		OIDCAllowedEmails: []string{"admin@example.com"},
-		Upstream:          config.Upstream{Host: "127.0.0.1", Port: 1, TLSMode: "none", Timeout: time.Second},
-		AuthFailLimit:     3,
-		AuthFailWindow:    time.Minute,
+		MCPAuth:           []string{config.MCPAuthToken}, MCPOAuthScope: "read",
+		Upstream:       config.Upstream{Host: "127.0.0.1", Port: 1, TLSMode: "none", Timeout: time.Second},
+		AuthFailLimit:  3,
+		AuthFailWindow: time.Minute,
 	}
 	if mutate != nil {
 		mutate(cfg)
@@ -172,6 +173,9 @@ func newEnv(t *testing.T, mutate func(*config.Config)) *env {
 	log := slog.New(slog.DiscardHandler)
 	oidcSvc := NewOIDC(cfg, []byte("0123456789abcdef0123456789abcdef"), sessions, recorder, log)
 
+	events := handler.NewAuditHandler(auditQueries)
+	overview := handler.NewOverviewHandler(msgs, creds, up, certs, nil, cfg, "test")
+	system := handler.NewSystemHandler(up, nil, cfg, db, recorder, log)
 	r, err := NewRouter(Deps{
 		Config: cfg, Log: log, UI: fstest.MapFS{"index.html": {Data: []byte("<html>__CSP_NONCE__</html>")}},
 		OIDC: oidcSvc, Sessions: sessions, Tokens: tokens, Recorder: recorder,
@@ -181,11 +185,12 @@ func newEnv(t *testing.T, mutate func(*config.Config)) *env {
 
 		Credentials: handler.NewCredentialHandler(creds),
 		Messages:    handler.NewMessageHandler(msgs),
-		Audit:       handler.NewAuditHandler(auditQueries),
+		Audit:       events,
 		TokenAPI:    handler.NewTokenHandler(tokens),
 		Session:     handler.NewSessionHandler(),
-		Overview:    handler.NewOverviewHandler(msgs, creds, up, certs, nil, cfg, "test"),
-		System:      handler.NewSystemHandler(up, nil, cfg, db, recorder, log),
+		Overview:    overview,
+		System:      system,
+		MCP:         handler.NewMCPHandler(overview, events, system),
 	})
 	require.NoError(t, err)
 	engine = r

@@ -1,23 +1,413 @@
 openapi: 3.1.0
 info:
   title: SMTP Gateway API
-  version: "1.0.0"
+  version: "1.1.0"
   description: |
-    JSON API for the SMTP Gateway panel. Every endpoint is under /api/v1,
-    returns JSON, and sends Cache-Control: no-store. Authentication is
-    either the panel's session cookie or an API token sent as
-    `Authorization: Bearer sgw_...`.
+    Everything the panel can do, as JSON. Every endpoint is under /api/v1 and
+    sends Cache-Control: no-store.
+
+    Scripts authenticate with an API token in the Authorization header, using
+    the Bearer scheme. A token has the scope read or write; x-scope on each
+    operation names the one it needs. Operations with x-scope session are for
+    a person signed in to the panel and refuse every token.
+
+    Lists are newest first. When next_before is a number, pass it as before to
+    get the next page; when it is null there are no more rows.
+
+    Times are RFC 3339 in UTC. An address may make 20 requests per second,
+    with bursts of 60; above that the answer is 429 with Retry-After.
 servers:
   - url: /api/v1
+security:
+  - bearer: []
+  - cookie: []
+tags:
+  - name: Messages
+    description: What was relayed, and why something was not.
+  - name: Logins
+    description: The username and password each app uses to send mail. The API calls them credentials.
+  - name: Audit
+    description: Who changed something, when and from where.
+  - name: Gateway
+    description: The state of the gateway, its upstream server and its certificate.
+  - name: Tokens
+    description: API tokens. Managed by a signed-in person only, so a leaked token cannot make another.
+  - name: Session
+    description: Who is making the request.
+paths:
+  /messages:
+    get:
+      operationId: listMessages
+      tags: [Messages]
+      summary: List messages
+      x-scope: read
+      parameters:
+        - { name: status, in: query, description: Only this result, schema: { type: string, enum: [sent, failed, rejected] } }
+        - { name: credential_id, in: query, description: Only messages of this login, schema: { type: integer } }
+        - { name: q, in: query, description: "Text to find in addresses, subject, login or server reply", schema: { type: string, maxLength: 100 } }
+        - { $ref: "#/components/parameters/From" }
+        - { $ref: "#/components/parameters/To" }
+        - { $ref: "#/components/parameters/Before" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: One page of messages
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessagePage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /messages/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    get:
+      operationId: getMessage
+      tags: [Messages]
+      summary: Get a message with its headers
+      description: The message body is never stored.
+      x-scope: read
+      responses:
+        "200":
+          description: The message
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /credentials:
+    get:
+      operationId: listCredentials
+      tags: [Logins]
+      summary: List logins
+      x-scope: read
+      responses:
+        "200":
+          description: Every login, without passwords
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    post:
+      operationId: createCredential
+      tags: [Logins]
+      summary: Create a login
+      description: The answer holds the password. It is shown this once and cannot be read again.
+      x-scope: write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CredentialCreate" }
+      responses:
+        "201":
+          description: The login and its password
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialSecret" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /credentials/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    get:
+      operationId: getCredential
+      tags: [Logins]
+      summary: Get a login
+      x-scope: read
+      responses:
+        "200":
+          description: The login
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credential" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    patch:
+      operationId: updateCredential
+      tags: [Logins]
+      summary: Change a login
+      description: Fields that are left out keep their value. The username cannot be changed.
+      x-scope: write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CredentialPatch" }
+      responses:
+        "200":
+          description: The login after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credential" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      operationId: deleteCredential
+      tags: [Logins]
+      summary: Delete a login
+      description: Its messages stay in the log. This cannot be undone.
+      x-scope: write
+      responses:
+        "204":
+          description: Deleted
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /credentials/{id}/rotate:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    post:
+      operationId: rotateCredential
+      tags: [Logins]
+      summary: Replace the password of a login
+      description: The old password stops working at once. The new one is shown this once.
+      x-scope: write
+      responses:
+        "200":
+          description: The login and its new password
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialSecret" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /audit:
+    get:
+      operationId: listAuditEvents
+      tags: [Audit]
+      summary: List audit events
+      x-scope: read
+      parameters:
+        - { name: actor, in: query, description: "Only this person, token or address", schema: { type: string } }
+        - { name: action, in: query, description: "An action, or a group of actions ending in a dot, such as credential.", schema: { type: string } }
+        - { name: target_type, in: query, description: Only events about this kind of thing, schema: { type: string } }
+        - { name: result, in: query, description: Only this result, schema: { type: string, enum: [ok, denied, error] } }
+        - { name: q, in: query, description: Text to find, schema: { type: string } }
+        - { $ref: "#/components/parameters/From" }
+        - { $ref: "#/components/parameters/To" }
+        - { $ref: "#/components/parameters/Before" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: One page of audit events
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /overview:
+    get:
+      operationId: getOverview
+      tags: [Gateway]
+      summary: Get the overview
+      description: Counts of the last 24 hours, the upstream server, the certificate and the settings mail apps need.
+      x-scope: read
+      responses:
+        "200":
+          description: The overview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Overview" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /upstream/test:
+    post:
+      operationId: testUpstream
+      tags: [Gateway]
+      summary: Test the upstream server
+      description: Connects and signs in; no message is sent. A failed test also answers 200, with ok set to false.
+      x-scope: write
+      responses:
+        "200":
+          description: The result of the test
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UpstreamTest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /certificate/renew:
+    post:
+      operationId: renewCertificate
+      tags: [Gateway]
+      summary: Renew the certificate
+      description: Starts the renewal and answers at once. The overview shows when it is done. 404 unless the certificate comes from ACME.
+      x-scope: write
+      responses:
+        "202":
+          description: Renewal started
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /openapi.json:
+    get:
+      operationId: getOpenAPI
+      tags: [Gateway]
+      summary: Get this document
+      description: Also served as /openapi.yaml. Needs no token.
+      security: []
+      responses:
+        "200":
+          description: The OpenAPI document
+          content:
+            application/json:
+              schema: { type: object }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /tokens:
+    get:
+      operationId: listTokens
+      tags: [Tokens]
+      summary: List API tokens
+      x-scope: session
+      security: [{ cookie: [] }]
+      responses:
+        "200":
+          description: Every token, without its value
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    post:
+      operationId: createToken
+      tags: [Tokens]
+      summary: Create an API token
+      description: The answer holds the token. It is shown this once and cannot be read again.
+      x-scope: session
+      security: [{ cookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TokenCreate" }
+      responses:
+        "201":
+          description: The token and its value
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenSecret" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /tokens/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    delete:
+      operationId: revokeToken
+      tags: [Tokens]
+      summary: Revoke an API token
+      description: It stops working at once.
+      x-scope: session
+      security: [{ cookie: [] }]
+      responses:
+        "204":
+          description: Revoked
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /session:
+    get:
+      operationId: getSession
+      tags: [Session]
+      summary: Get who is signed in
+      description: Useful to check a token and its scope.
+      x-scope: read
+      responses:
+        "200":
+          description: The person or token making the request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      operationId: signOut
+      tags: [Session]
+      summary: Sign out
+      x-scope: session
+      security: [{ cookie: [] }]
+      responses:
+        "200":
+          description: Signed out
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [redirect_url]
+                properties:
+                  redirect_url: { type: string, description: Where the browser goes next }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 components:
   securitySchemes:
     bearer:
       type: http
       scheme: bearer
+      description: An API token created in the panel. It starts with sgw_.
     cookie:
       type: apiKey
       in: cookie
       name: __Host-sg_session
+      description: The panel's own session. Named sg_session when the panel runs over plain HTTP.
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: integer } }
+    From: { name: from, in: query, description: Earliest time, schema: { type: string, format: date-time } }
+    To: { name: to, in: query, description: Latest time, schema: { type: string, format: date-time } }
+    Before: { name: before, in: query, description: The next_before of the previous page, schema: { type: integer } }
+    Limit: { name: limit, in: query, description: Rows per page, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+  responses:
+    BadRequest:
+      description: A value is missing or not valid; details.field names it
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: VALIDATION_ERROR, message: "Use sent, failed or rejected.", details: { field: status } }
+    Unauthorized:
+      description: "No token, or one that is unknown, expired or revoked"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: The token's scope does not allow this
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: There is nothing with this id
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: The name is already taken
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Too many requests; wait for the seconds in Retry-After
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
   schemas:
     Error:
       type: object
@@ -26,94 +416,29 @@ components:
         code:
           type: string
           enum: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED, CONFLICT, RATE_LIMITED, INTERNAL_ERROR]
-        message:
-          type: string
-        details:
-          type: object
-          additionalProperties: true
-    Session:
-      type: object
-      required: [auth, scope, expires_at]
-      properties:
-        auth:
-          type: string
-          enum: [session, token]
-        user:
-          type: object
-          nullable: true
-          properties:
-            email: { type: string }
-            name: { type: string }
-        token_name:
-          type: string
-        scope:
-          type: string
-          enum: [read, write]
-        expires_at:
-          type: string
-          format: date-time
-          nullable: true
-    Credential:
-      type: object
-      required: [id, username, description, allowed_senders, rate_per_hour, enabled, created_at, created_by, updated_at, last_used_at, last_used_ip, sent_count]
-      properties:
-        id: { type: integer }
-        username: { type: string }
-        description: { type: string }
-        allowed_senders:
-          type: array
-          items: { type: string }
-        rate_per_hour: { type: integer }
-        enabled: { type: boolean }
-        created_at: { type: string, format: date-time }
-        created_by: { type: string }
-        updated_at: { type: string, format: date-time }
-        last_used_at: { type: string, format: date-time, nullable: true }
-        last_used_ip: { type: string }
-        sent_count: { type: integer }
-    CredentialCreate:
-      type: object
-      required: [username]
-      properties:
-        username: { type: string }
-        description: { type: string }
-        allowed_senders:
-          type: array
-          items: { type: string }
-        rate_per_hour: { type: integer }
-        enabled: { type: boolean }
-    CredentialPatch:
-      type: object
-      properties:
-        description: { type: string }
-        allowed_senders:
-          type: array
-          items: { type: string }
-        rate_per_hour: { type: integer }
-        enabled: { type: boolean }
-    CredentialSecret:
-      type: object
-      required: [credential, secret]
-      properties:
-        credential: { $ref: "#/components/schemas/Credential" }
-        secret: { type: string }
+        message: { type: string }
+        details: { type: object, additionalProperties: true }
     Message:
       type: object
       required: [id, created_at, credential_id, username, remote_ip, mail_from, rcpt_to, size, status, detail, subject]
       properties:
         id: { type: integer }
         created_at: { type: string, format: date-time }
-        credential_id: { type: integer, nullable: true }
-        username: { type: string }
-        remote_ip: { type: string }
-        mail_from: { type: string }
-        rcpt_to:
-          type: array
-          items: { type: string }
-        size: { type: integer }
-        status: { type: string, enum: [sent, failed, rejected] }
-        detail: { type: string }
+        credential_id: { type: [integer, "null"], description: null once the login is deleted }
+        username: { type: string, description: The login that sent it }
+        remote_ip: { type: string, description: Address of the app }
+        mail_from: { type: string, description: Envelope sender }
+        rcpt_to: { type: array, items: { type: string }, description: Accepted recipients }
+        size: { type: integer, description: Bytes }
+        status: { type: string, enum: [sent, failed, rejected], description: "failed: refused by the upstream server; rejected: refused by this gateway" }
+        detail: { type: string, description: The server's reply or the reason }
         subject: { type: string }
+    MessagePage:
+      type: object
+      required: [items, next_before]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Message" } }
+        next_before: { type: [integer, "null"] }
     HeaderField:
       type: object
       required: [name, value]
@@ -126,16 +451,58 @@ components:
         - type: object
           required: [headers, headers_raw, headers_truncated]
           properties:
-            headers:
-              type: array
-              items: { $ref: "#/components/schemas/HeaderField" }
+            headers: { type: array, items: { $ref: "#/components/schemas/HeaderField" } }
             headers_raw: { type: string }
-            headers_truncated: { type: boolean }
-    AuditChange:
+            headers_truncated: { type: boolean, description: true when only the first 16 KB were stored }
+    Credential:
+      type: object
+      required: [id, username, description, allowed_senders, rate_per_hour, enabled, created_at, created_by, updated_at, last_used_at, last_used_ip, sent_count]
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        description: { type: string }
+        allowed_senders: { type: array, items: { type: string }, description: Empty means any sender }
+        rate_per_hour: { type: integer, description: 0 means no limit }
+        enabled: { type: boolean }
+        created_at: { type: string, format: date-time }
+        created_by: { type: string }
+        updated_at: { type: string, format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
+        last_used_ip: { type: string }
+        sent_count: { type: integer }
+    CredentialList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Credential" } }
+    CredentialCreate:
+      type: object
+      required: [username]
+      properties:
+        username: { type: string, examples: [nextcloud] }
+        description: { type: string, examples: [File sync] }
+        allowed_senders: { type: array, items: { type: string }, description: "Addresses, @domains or patterns such as @*.example.com; empty means any", examples: [["@example.com"]] }
+        rate_per_hour: { type: integer, default: 0, description: 0 means no limit }
+        enabled: { type: boolean, default: true }
+    CredentialPatch:
       type: object
       properties:
-        from: {}
-        to: {}
+        description: { type: string }
+        allowed_senders: { type: array, items: { type: string } }
+        rate_per_hour: { type: integer }
+        enabled: { type: boolean, examples: [false] }
+    CredentialSecret:
+      type: object
+      required: [credential, secret]
+      properties:
+        credential: { $ref: "#/components/schemas/Credential" }
+        secret: { type: string, description: The password. Shown only here }
+    AuditChange:
+      type: object
+      required: [from, to]
+      properties:
+        from: { description: Value before }
+        to: { description: Value after }
     AuditEvent:
       type: object
       required: [id, created_at, actor, actor_type, action, target_type, target_id, target_label, result, ip, user_agent, request_id, detail, changes]
@@ -144,9 +511,9 @@ components:
         created_at: { type: string, format: date-time }
         actor: { type: string }
         actor_type: { type: string, enum: [user, token, cli, system, smtp] }
-        action: { type: string }
+        action: { type: string, examples: [credential.disable] }
         target_type: { type: string }
-        target_id: { type: integer, nullable: true }
+        target_id: { type: [integer, "null"] }
         target_label: { type: string }
         result: { type: string, enum: [ok, denied, error] }
         ip: { type: string }
@@ -156,33 +523,44 @@ components:
         changes:
           type: object
           additionalProperties: { $ref: "#/components/schemas/AuditChange" }
+    AuditPage:
+      type: object
+      required: [items, next_before]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AuditEvent" } }
+        next_before: { type: [integer, "null"] }
     Token:
       type: object
       required: [id, name, hint, scope, created_at, created_by, expires_at, last_used_at, last_used_ip, revoked_at]
       properties:
         id: { type: integer }
         name: { type: string }
-        hint: { type: string }
+        hint: { type: string, description: Last characters of the token }
         scope: { type: string, enum: [read, write] }
         created_at: { type: string, format: date-time }
         created_by: { type: string }
-        expires_at: { type: string, format: date-time, nullable: true }
-        last_used_at: { type: string, format: date-time, nullable: true }
+        expires_at: { type: [string, "null"], format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
         last_used_ip: { type: string }
-        revoked_at: { type: string, format: date-time, nullable: true }
+        revoked_at: { type: [string, "null"], format: date-time }
+    TokenList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Token" } }
     TokenCreate:
       type: object
       required: [name, scope]
       properties:
-        name: { type: string }
+        name: { type: string, examples: [grafana] }
         scope: { type: string, enum: [read, write] }
-        expires_at: { type: string, format: date-time, nullable: true }
+        expires_at: { type: [string, "null"], format: date-time, description: Leave out for a token that does not expire }
     TokenSecret:
       type: object
       required: [token, secret]
       properties:
         token: { $ref: "#/components/schemas/Token" }
-        secret: { type: string }
+        secret: { type: string, description: The token. Shown only here }
     HourCount:
       type: object
       required: [hour, sent, failed, rejected]
@@ -193,55 +571,70 @@ components:
         rejected: { type: integer }
     Overview:
       type: object
-      required: [counts_24h, series, credentials, upstream, certificate, client_settings, version]
+      required: [counts_24h, series, credentials, upstream, certificate, client_settings, mcp, version]
       properties:
         counts_24h:
           type: object
-          properties:
-            sent: { type: integer }
-            failed: { type: integer }
-            rejected: { type: integer }
-        series:
-          type: array
-          items: { $ref: "#/components/schemas/HourCount" }
-        credentials:
-          type: object
-          properties:
-            total: { type: integer }
-            active: { type: integer }
-        upstream:
-          type: object
-          properties:
-            addr: { type: string }
-            tls: { type: string }
-            username: { type: string }
-            envelope_from: { type: string }
-        certificate:
-          type: object
-          properties:
-            source: { type: string }
-            label: { type: string }
-            names:
-              type: array
-              items: { type: string }
-            not_after: { type: string, format: date-time, nullable: true }
-            days_left: { type: integer }
-            level: { type: string, enum: [ok, warn, bad] }
-            acme:
-              type: object
-              nullable: true
-              properties:
-                renewing: { type: boolean }
-                ari: { type: boolean }
-                next_check: { type: string, format: date-time, nullable: true }
-                last_error: { type: string }
-        client_settings:
-          type: object
-          properties:
-            hostname: { type: string }
-            submission_port: { type: string }
-            smtps_port: { type: string }
+          description: Messages of the last 24 hours by result
+          additionalProperties: { type: integer }
+          examples: [{ sent: 212, failed: 3, rejected: 1 }]
+        series: { type: array, items: { $ref: "#/components/schemas/HourCount" }, description: "24 hours, oldest first" }
+        credentials: { $ref: "#/components/schemas/CredentialSummary" }
+        upstream: { $ref: "#/components/schemas/Upstream" }
+        certificate: { $ref: "#/components/schemas/Certificate" }
+        client_settings: { $ref: "#/components/schemas/ClientSettings" }
+        mcp: { $ref: "#/components/schemas/McpSettings" }
         version: { type: string }
+    CredentialSummary:
+      type: object
+      required: [total, active]
+      properties:
+        total: { type: integer }
+        active: { type: integer }
+    Upstream:
+      type: object
+      required: [addr, tls, username, envelope_from]
+      properties:
+        addr: { type: string }
+        tls: { type: string, enum: [starttls, tls, none] }
+        username: { type: string }
+        envelope_from: { type: string }
+    Certificate:
+      type: object
+      required: [source, label, names, not_after, days_left, level, acme]
+      properties:
+        source: { type: string }
+        label: { type: string }
+        names: { type: array, items: { type: string } }
+        not_after: { type: [string, "null"], format: date-time }
+        days_left: { type: integer }
+        level: { type: string, enum: [ok, warn, bad] }
+        acme:
+          description: null unless the certificate comes from ACME
+          anyOf:
+            - { $ref: "#/components/schemas/AcmeStatus" }
+            - { type: "null" }
+    AcmeStatus:
+      type: object
+      required: [renewing, ari, next_check, last_error]
+      properties:
+        renewing: { type: boolean }
+        ari: { type: boolean, description: The authority suggests the renewal time }
+        next_check: { type: [string, "null"], format: date-time }
+        last_error: { type: string }
+    ClientSettings:
+      type: object
+      required: [hostname, submission_port, smtps_port]
+      properties:
+        hostname: { type: string }
+        submission_port: { type: string }
+        smtps_port: { type: string }
+    McpSettings:
+      type: object
+      required: [auth, oauth_scope]
+      properties:
+        auth: { type: array, items: { type: string, enum: [token, oauth] }, description: How an AI assistant may sign in; empty when MCP is off }
+        oauth_scope: { type: string, enum: [read, write], description: The most an OAuth sign-in may do }
     UpstreamTest:
       type: object
       required: [ok, message, duration_ms]
@@ -249,333 +642,22 @@ components:
         ok: { type: boolean }
         message: { type: string }
         duration_ms: { type: integer }
-security:
-  - cookie: []
-  - bearer: []
-paths:
-  /session:
-    get:
-      summary: Get the current principal
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Session" }
-        "401":
-          description: Unauthorized
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-    delete:
-      summary: Sign out (session only)
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  redirect_url: { type: string }
-        "403":
-          description: Forbidden
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-  /overview:
-    get:
-      summary: Get the overview screen data
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Overview" }
-  /upstream/test:
-    post:
-      summary: Test the upstream connection
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/UpstreamTest" }
-  /certificate/renew:
-    post:
-      summary: Trigger an ACME certificate renewal
-      responses:
-        "202":
-          description: Accepted
-        "404":
-          description: Not found (TLS_SOURCE is not acme)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-  /credentials:
-    get:
-      summary: List credentials
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: "#/components/schemas/Credential" }
-    post:
-      summary: Create a credential
-      requestBody:
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/CredentialCreate" }
-      responses:
-        "201":
-          description: Created
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/CredentialSecret" }
-        "400":
-          description: Validation error
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "409":
-          description: Conflict
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-  /credentials/{id}:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: integer }
-    get:
-      summary: Get a credential
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Credential" }
-        "404":
-          description: Not found
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-    patch:
-      summary: Update a credential
-      requestBody:
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/CredentialPatch" }
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Credential" }
-        "404":
-          description: Not found
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-    delete:
-      summary: Delete a credential
-      responses:
-        "204":
-          description: No content
-        "404":
-          description: Not found
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-  /credentials/{id}/rotate:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: integer }
-    post:
-      summary: Rotate a credential's secret
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/CredentialSecret" }
-        "404":
-          description: Not found
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-  /messages:
-    get:
-      summary: List messages
-      parameters:
-        - name: credential_id
-          in: query
-          schema: { type: integer }
-        - name: status
-          in: query
-          schema: { type: string, enum: [sent, failed, rejected] }
-        - name: q
-          in: query
-          schema: { type: string }
-        - name: from
-          in: query
-          schema: { type: string, format: date-time }
-        - name: to
-          in: query
-          schema: { type: string, format: date-time }
-        - name: before
-          in: query
-          schema: { type: integer }
-        - name: limit
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 200 }
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: "#/components/schemas/Message" }
-                  next_before: { type: integer, nullable: true }
-        "400":
-          description: Validation error
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-  /messages/{id}:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: integer }
-    get:
-      summary: Get a message with its headers
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/MessageDetail" }
-        "404":
-          description: Not found
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-  /audit:
-    get:
-      summary: List audit events
-      parameters:
-        - name: actor
-          in: query
-          schema: { type: string }
-        - name: action
-          in: query
-          schema: { type: string }
-        - name: target_type
-          in: query
-          schema: { type: string }
-        - name: result
-          in: query
-          schema: { type: string, enum: [ok, denied, error] }
-        - name: q
-          in: query
-          schema: { type: string }
-        - name: from
-          in: query
-          schema: { type: string, format: date-time }
-        - name: to
-          in: query
-          schema: { type: string, format: date-time }
-        - name: before
-          in: query
-          schema: { type: integer }
-        - name: limit
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 200 }
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: "#/components/schemas/AuditEvent" }
-                  next_before: { type: integer, nullable: true }
-        "400":
-          description: Validation error
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-  /tokens:
-    get:
-      summary: List API tokens (session only)
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: "#/components/schemas/Token" }
-        "403":
-          description: Forbidden
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-    post:
-      summary: Create an API token (session only)
-      requestBody:
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/TokenCreate" }
-      responses:
-        "201":
-          description: Created
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/TokenSecret" }
-        "400":
-          description: Validation error
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "403":
-          description: Forbidden
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-  /tokens/{id}:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: integer }
-    delete:
-      summary: Revoke an API token (session only)
-      responses:
-        "204":
-          description: No content
-        "403":
-          description: Forbidden
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+    Session:
+      type: object
+      required: [auth, user, scope, expires_at]
+      properties:
+        auth: { type: string, enum: [session, token] }
+        user:
+          description: null for a token
+          anyOf:
+            - { $ref: "#/components/schemas/SessionUser" }
+            - { type: "null" }
+        token_name: { type: string }
+        scope: { type: string, enum: [read, write] }
+        expires_at: { type: [string, "null"], format: date-time }
+    SessionUser:
+      type: object
+      required: [email, name]
+      properties:
+        email: { type: string }
+        name: { type: string }

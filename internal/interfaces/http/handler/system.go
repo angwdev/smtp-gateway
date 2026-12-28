@@ -29,8 +29,8 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// SystemHandler serves /healthz, /upstream/test, /certificate/renew and
-// /openapi.yaml.
+// SystemHandler serves /healthz, /upstream/test, /certificate/renew,
+// /openapi.yaml and /openapi.json.
 type SystemHandler struct {
 	upstream Prober
 	acme     *acme.Manager // nil unless TLS_SOURCE=acme
@@ -67,7 +67,14 @@ type upstreamTestResponse struct {
 
 // TestUpstream handles POST /upstream/test.
 func (h *SystemHandler) TestUpstream(c *gin.Context) {
-	d, err := h.upstream.Probe(c.Request.Context())
+	resp := h.testUpstream(c.Request.Context())
+	middleware.MarkAudited(c)
+	c.JSON(http.StatusOK, resp)
+}
+
+// testUpstream probes the upstream and audits the attempt.
+func (h *SystemHandler) testUpstream(ctx context.Context) upstreamTestResponse {
+	d, err := h.upstream.Probe(ctx)
 	resp := upstreamTestResponse{OK: err == nil, DurationMS: d.Milliseconds()}
 	result := audit.ResultOK
 	if err == nil {
@@ -76,9 +83,8 @@ func (h *SystemHandler) TestUpstream(c *gin.Context) {
 		resp.Message = err.Error()
 		result = audit.ResultError
 	}
-	h.audit.Record(c.Request.Context(), appaudit.Entry{Action: "upstream.test", TargetType: "upstream", Result: result})
-	middleware.MarkAudited(c)
-	c.JSON(http.StatusOK, resp)
+	h.audit.Record(ctx, appaudit.Entry{Action: "upstream.test", TargetType: "upstream", Result: result})
+	return resp
 }
 
 // RenewCertificate handles POST /certificate/renew.
@@ -96,4 +102,15 @@ func (h *SystemHandler) RenewCertificate(c *gin.Context) {
 // OpenAPI handles GET /openapi.yaml.
 func (h *SystemHandler) OpenAPI(c *gin.Context) {
 	c.Data(http.StatusOK, "application/yaml", api.Spec)
+}
+
+// OpenAPIJSON handles GET /openapi.json, the same document for tools (and
+// the panel's API page) that do not read YAML.
+func (h *SystemHandler) OpenAPIJSON(c *gin.Context) {
+	doc, err := api.JSON()
+	if err != nil {
+		middleware.Fail(c, err)
+		return
+	}
+	c.Data(http.StatusOK, "application/json; charset=utf-8", doc)
 }

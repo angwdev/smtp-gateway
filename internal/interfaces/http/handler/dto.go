@@ -173,7 +173,10 @@ func pathID(c *gin.Context) (int64, error) {
 
 // queryTime reads an optional RFC 3339 query parameter.
 func queryTime(c *gin.Context, name string) (time.Time, error) {
-	raw := c.Query(name)
+	return parseTime(name, c.Query(name))
+}
+
+func parseTime(name, raw string) (time.Time, error) {
 	if raw == "" {
 		return time.Time{}, nil
 	}

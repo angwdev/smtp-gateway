@@ -27,6 +27,7 @@ describe('isActive', () => {
     expect(isActive(find('/more'), '/tokens')).toBe(true);
     expect(isActive(find('/more'), '/tokens/'.slice(0, -1) + '/x')).toBe(true);
     expect(isActive(find('/more'), '/more')).toBe(true);
+    expect(isActive(find('/more'), '/docs')).toBe(true);
     expect(isActive(find('/more'), '/')).toBe(false);
   });
 

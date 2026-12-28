@@ -157,16 +157,20 @@ func buildPanel(ctx context.Context, cfg *config.Config, version string, log *sl
 	go oidc.CheckProvider(ctx) // bounded: CheckProvider has its own 15-second timeout
 
 	apiLimiter, authLimiter := limiter.NewPerIP(apiRate, apiBurst), limiter.NewPerIP(authRate, authBurst)
+	events := handler.NewAuditHandler(appaudit.NewQueries(auditRepo))
+	overview := handler.NewOverviewHandler(msgs, creds, up, certs, acmeMgr, cfg, version)
+	system := handler.NewSystemHandler(up, acmeMgr, cfg, db, recorder, log)
 	router, err := httpiface.NewRouter(httpiface.Deps{
 		Config: cfg, Log: log, UI: ui.FS(), OIDC: oidc, Sessions: sessions, Tokens: tokens, Recorder: recorder,
 		Fails: limiter.NewFailLimiter(cfg.AuthFailLimit, cfg.AuthFailWindow), APILimiter: apiLimiter, AuthLimiter: authLimiter,
 		Credentials: handler.NewCredentialHandler(creds),
 		Messages:    handler.NewMessageHandler(msgs),
-		Audit:       handler.NewAuditHandler(appaudit.NewQueries(auditRepo)),
+		Audit:       events,
 		TokenAPI:    handler.NewTokenHandler(tokens),
 		Session:     handler.NewSessionHandler(),
-		Overview:    handler.NewOverviewHandler(msgs, creds, up, certs, acmeMgr, cfg, version),
-		System:      handler.NewSystemHandler(up, acmeMgr, cfg, db, recorder, log),
+		Overview:    overview,
+		System:      system,
+		MCP:         handler.NewMCPHandler(overview, events, system),
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("build router: %w", err)

@@ -26,7 +26,9 @@ import (
 	appaudit "github.com/angwdev/smtp-gateway/internal/application/audit"
 	appsession "github.com/angwdev/smtp-gateway/internal/application/session"
 	"github.com/angwdev/smtp-gateway/internal/config"
+	"github.com/angwdev/smtp-gateway/internal/domain/apitoken"
 	"github.com/angwdev/smtp-gateway/internal/domain/audit"
+	"github.com/angwdev/smtp-gateway/internal/domain/shared"
 	"github.com/angwdev/smtp-gateway/internal/interfaces/http/middleware"
 )
 
@@ -285,6 +287,46 @@ func (o *OIDC) Callback(c *gin.Context) {
 	meta.Actor = u.Email
 	o.audit.Record(appaudit.WithMeta(c.Request.Context(), meta), appaudit.Entry{Action: "session.login", TargetType: "session"})
 	c.Redirect(nethttp.StatusFound, st.Next)
+}
+
+// VerifyAccessToken implements middleware.AccessTokenVerifier for MCP
+// clients. The token must be signed by the panel's identity provider, issued
+// for the MCP address (so tokens of other applications and ID tokens are
+// refused), belong to someone who may use the panel, and carry one of our
+// scopes. MCP_OAUTH_SCOPE caps what it can do whatever it was granted.
+func (o *OIDC) VerifyAccessToken(ctx context.Context, raw string) (*middleware.Principal, error) {
+	provider, _, err := o.client.get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tok, err := provider.Verifier(&oidc.Config{ClientID: o.cfg.MCPURL()}).Verify(ctx, raw)
+	if err != nil {
+		var expired *oidc.TokenExpiredError
+		if errors.As(err, &expired) {
+			return nil, middleware.ErrTokenExpired
+		}
+		return nil, fmt.Errorf("%w: %w", shared.ErrUnauthorized, err)
+	}
+	var claims map[string]any
+	if err := tok.Claims(&claims); err != nil {
+		return nil, fmt.Errorf("%w: %w", shared.ErrUnauthorized, err)
+	}
+	u, reason := o.authorize(claims)
+	if u == nil {
+		return nil, &middleware.NotAllowedError{Actor: claimedEmail(claims), Reason: reason}
+	}
+	granted, _ := claims["scope"].(string)
+	scopes := strings.Fields(granted)
+	p := &middleware.Principal{Kind: middleware.KindToken, Name: u.Name, Email: u.Email, ExpiresAt: tok.Expiry}
+	switch {
+	case slices.Contains(scopes, middleware.OAuthScopeWrite) && o.cfg.MCPOAuthScope == string(apitoken.ScopeWrite):
+		p.Scope = apitoken.ScopeWrite
+	case slices.Contains(scopes, middleware.OAuthScopeRead), slices.Contains(scopes, middleware.OAuthScopeWrite):
+		p.Scope = apitoken.ScopeRead
+	default:
+		return nil, middleware.ErrNoScope
+	}
+	return p, nil
 }
 
 // claimedEmail returns the lower-cased email claim, else preferred_username,

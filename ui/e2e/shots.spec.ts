@@ -25,6 +25,7 @@ const DATA_ROUTES: RouteCase[] = [
   { name: 'message-detail', path: '/messages/5001', heading: /Sent/ },
   { name: 'audit', path: '/audit', heading: 'Audit' },
   { name: 'tokens', path: '/tokens', heading: 'API tokens' },
+  { name: 'docs', path: '/docs', heading: 'API docs' },
   { name: 'more', path: '/more', heading: 'More' },
   { name: 'signed-out', path: '/signed-out', heading: "You're signed out" },
   { name: 'signed-out-error', path: '/signed-out#error=Your%20account%20is%20not%20allowed', heading: 'Sign-in did not work' },
@@ -142,6 +143,25 @@ test.describe('audit expanded detail', () => {
         expect(opened, 'expected one audit row with a change table').toBe(true);
 
         const label = `audit-open-${viewport.name}-${theme}`;
+        await checkPage(page, label, viewport);
+        await page.screenshot({ path: `shots-out/${label}.png`, fullPage: true });
+      });
+    }
+  }
+});
+
+test.describe('API docs with an endpoint open', () => {
+  for (const viewport of VIEWPORTS) {
+    for (const theme of THEMES) {
+      test(`docs-open-${viewport.name}-${theme}`, async ({ page }) => {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.addInitScript((mode) => localStorage.setItem('mui-mode', mode), theme);
+        await mockApi(page);
+        await page.goto('/docs');
+        await page.getByRole('button', { name: /Create a login/ }).click();
+        await expect(page.getByText('Request body')).toBeVisible();
+
+        const label = `docs-open-${viewport.name}-${theme}`;
         await checkPage(page, label, viewport);
         await page.screenshot({ path: `shots-out/${label}.png`, fullPage: true });
       });

@@ -15,7 +15,7 @@ const SENTENCES: Record<string, (e: AuditEvent) => string> = {
   'credential.delete': (e) => `deleted login${quoted(e.target_label)}`,
   'token.create': (e) => `created API token${quoted(e.target_label)}`,
   'token.revoke': (e) => `revoked API token${quoted(e.target_label)}`,
-  'token.auth_failed': () => 'sent an API token that was not accepted',
+  'token.auth_failed': () => 'sent a token that was not accepted',
   'certificate.renew': () => 'asked for a certificate renewal',
   'upstream.test': () => 'tested the connection to the upstream server',
   'smtp.auth_failed': (e) => `failed to sign in over SMTP${e.target_label ? ` as ${e.target_label}` : ''}`,

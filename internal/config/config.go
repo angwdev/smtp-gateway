@@ -15,6 +15,12 @@ import (
 	"time"
 )
 
+// Values of MCP_AUTH.
+const (
+	MCPAuthToken = "token"
+	MCPAuthOAuth = "oauth"
+)
+
 // Config holds the gateway's runtime settings, loaded from the environment.
 type Config struct {
 	DataDir string
@@ -56,6 +62,12 @@ type Config struct {
 	OIDCAllowUnverifiedEmail bool
 	OIDCGroupsClaim          string
 
+	// How MCP clients may sign in: token (API tokens), oauth (access tokens
+	// from OIDCIssuer). Empty turns the endpoint off.
+	MCPAuth []string
+	// The most an OAuth sign-in may do: read | write.
+	MCPOAuthScope string
+
 	LogRetention time.Duration
 	LogLevel     string
 
@@ -96,6 +108,10 @@ type ACME struct {
 
 // Addr returns the upstream host and port as a dial address.
 func (u Upstream) Addr() string { return fmt.Sprintf("%s:%d", u.Host, u.Port) } //nolint:gocritic // small value type, not worth a pointer receiver
+
+// MCPURL is the address of the MCP endpoint, which is also the audience an
+// OAuth access token must be issued for.
+func (c *Config) MCPURL() string { return c.PublicURL.String() + "/mcp" }
 
 // Load reads the gateway configuration from the environment.
 func Load() (*Config, error) {
@@ -201,6 +217,9 @@ func Load() (*Config, error) {
 
 		OIDCAllowUnverifiedEmail: boolean("OIDC_ALLOW_UNVERIFIED_EMAIL", false),
 		OIDCGroupsClaim:          get("OIDC_GROUPS_CLAIM", "groups"),
+
+		MCPAuth:       lower(list(optional("MCP_AUTH", MCPAuthToken))),
+		MCPOAuthScope: strings.ToLower(get("MCP_OAUTH_SCOPE", "read")),
 
 		LogRetention: time.Duration(integer("LOG_RETENTION_DAYS", 30)) * 24 * time.Hour,
 		LogLevel:     get("LOG_LEVEL", "info"),
@@ -310,6 +329,14 @@ func Load() (*Config, error) {
 		if _, err := netip.ParseAddr(p); err != nil {
 			errs = append(errs, fmt.Errorf("WEB_TRUSTED_PROXIES: %q is not an IP address or CIDR", p))
 		}
+	}
+	for _, m := range c.MCPAuth {
+		if m != MCPAuthToken && m != MCPAuthOAuth {
+			errs = append(errs, fmt.Errorf("MCP_AUTH may list token and oauth (got %q)", m))
+		}
+	}
+	if c.MCPOAuthScope != "read" && c.MCPOAuthScope != "write" {
+		errs = append(errs, fmt.Errorf("MCP_OAUTH_SCOPE must be read or write (got %q)", c.MCPOAuthScope))
 	}
 	switch c.MessageContent {
 	case "headers", "subject", "none":

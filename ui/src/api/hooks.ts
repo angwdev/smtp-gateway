@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import type { OpenApiDoc } from '../lib/openapi';
 import { api } from './client';
 import type {
   AuditEvent, AuditFilter, Credential, CredentialCreate, CredentialPatch, CredentialSecret, Message,
@@ -17,6 +18,7 @@ export const keys = {
   message: (id: number) => ['messages', 'one', id] as const,
   audit: (f: AuditFilter) => ['audit', f] as const,
   tokens: ['tokens'] as const,
+  spec: ['spec'] as const,
 };
 
 export const useSession = () =>
@@ -52,6 +54,10 @@ export const useAudit = (filter: AuditFilter) =>
 
 export const useTokens = () =>
   useQuery({ queryKey: keys.tokens, queryFn: () => api.get<{ items: Token[] }>('/tokens'), select: (d) => d.items });
+
+// The document only changes with the binary, so one load per visit is enough.
+export const useApiSpec = () =>
+  useQuery({ queryKey: keys.spec, queryFn: () => api.get<OpenApiDoc>('/openapi.json'), staleTime: Infinity });
 
 // Mutations refresh what they change. None of them retries: a repeated
 // create or rotate would be a second action.

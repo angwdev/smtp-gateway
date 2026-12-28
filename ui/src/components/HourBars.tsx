@@ -1,4 +1,5 @@
 import type { HourCount } from '../api/types';
+import { formatCount } from '../lib/format';
 
 export interface HourBarsProps { series: HourCount[] }
 
@@ -20,8 +21,8 @@ export function HourBars({ series }: HourBarsProps) {
 
   return (
     <div>
-      <svg width="100%" viewBox="0 0 240 64" preserveAspectRatio="none" role="img" aria-label={label}>
-        <line x1="0" y1={BASELINE_Y} x2="240" y2={BASELINE_Y} stroke="var(--sg-hairline)" />
+      <svg className="block h-24 w-full" viewBox="0 0 240 61" preserveAspectRatio="none" role="img" aria-label={label}>
+        <line x1="0" y1={BASELINE_Y} x2="240" y2={BASELINE_Y} stroke="var(--sg-hairline)" vectorEffect="non-scaling-stroke" />
         {series.map((hour, index) => {
           const x = index * SLOT_WIDTH + 1;
           const total3 = hour.sent + hour.failed + hour.rejected;
@@ -41,9 +42,10 @@ export function HourBars({ series }: HourBarsProps) {
           return <g key={hour.hour}>{rects}</g>;
         })}
       </svg>
-      <div className="flex justify-between text-xs text-muted">
+      <div className="mt-2 flex justify-between gap-3 text-[0.8125rem] text-muted">
         <span>24 hours ago</span>
-        <span>now</span>
+        <span>Busiest hour: {formatCount(busiest, 'message')}</span>
+        <span>Now</span>
       </div>
       <table className="sr-only">
         <caption>Messages per hour</caption>

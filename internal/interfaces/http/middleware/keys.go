@@ -6,4 +6,5 @@ const (
 	keyNonce     = "csp_nonce"
 	keyPrincipal = "principal"
 	keyAudited   = "audited"
+	keyChallenge = "challenge"
 )

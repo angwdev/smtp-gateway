@@ -37,6 +37,9 @@ func ErrorHandler(log *slog.Logger) gin.HandlerFunc {
 		if status == http.StatusInternalServerError {
 			log.Error("request failed", "err", err, "request_id", RequestIDOf(c), "path", c.Request.URL.Path)
 		}
+		if status == http.StatusUnauthorized {
+			c.Header("WWW-Authenticate", challengeOf(c)) // RFC 9110 requires a challenge
+		}
 		if status == http.StatusTooManyRequests {
 			retryAfter := 1 // conservative default when the limiter's window is not known here
 			var rateLimited *shared.RateLimitedError

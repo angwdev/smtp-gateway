@@ -8,4 +8,4 @@ exec docker run --rm -u "$(id -u):$(id -g)" \
   -v "$ROOT":/src -w /src \
   -v "$CACHE/mod":/go/pkg/mod -v "$CACHE/build":/gocache -v "$CACHE/lint":/lintcache \
   -e GOCACHE=/gocache -e GOLANGCI_LINT_CACHE=/lintcache -e HOME=/tmp -e GOFLAGS=-buildvcs=false \
-  golangci/golangci-lint:v2.15.0 golangci-lint "$@"
+  golangci/golangci-lint:v2.16.0 golangci-lint "$@"

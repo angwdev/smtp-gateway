@@ -14,10 +14,12 @@ import { Notice } from '../components/Notice';
 import { PageHeader } from '../components/PageHeader';
 import { Section } from '../components/Section';
 import { StatusMark } from '../components/StatusMark';
-import { formatDateTime } from '../lib/format';
-import type { MessageStatus } from '../api/types';
+import { portFacts } from '../lib/clientSettings';
+import { formatDate, formatDaysLeft } from '../lib/format';
+import type { MessageStatus, Overview as OverviewData } from '../api/types';
 
-const TLS_WORD: Record<string, string> = { starttls: 'STARTTLS', tls: 'TLS from the start', none: 'None (not encrypted)' };
+const TLS_WORD: Record<string, string> = { starttls: 'STARTTLS', tls: 'TLS', none: 'None' };
+const RESULTS: MessageStatus[] = ['sent', 'rejected', 'failed'];
 
 function CountCell({ status, count }: { status: MessageStatus; count: number }) {
   const colorClass = count > 0 ? { sent: 'text-sent', failed: 'text-failed', rejected: 'text-rejected' }[status] : 'text-ink';
@@ -25,14 +27,29 @@ function CountCell({ status, count }: { status: MessageStatus; count: number }) 
     <Link
       to={`/messages?status=${status}`}
       aria-label={`${count} ${status} in the last 24 hours, show them`}
-      className="flex flex-col items-center gap-1 px-3 py-4 sm:px-6"
+      className="flex flex-col gap-1 py-4 pl-3 first:pl-0 sm:pl-6"
     >
-      <span className={`text-3xl font-bold tabular-nums ${colorClass}`}>{count}</span>
+      <span className={`text-3xl font-bold tabular-nums ${colorClass}`}>{count.toLocaleString('en-US')}</span>
       <StatusMark status={status} />
     </Link>
   );
 }
 
+// The icon marks a date that needs attention; days_left decides, because the
+// certificate's own level is also raised for reasons other than its age.
+function Expiry({ certificate: cert }: { certificate: OverviewData['certificate'] }) {
+  if (!cert.not_after) return 'Unknown';
+  const Icon = cert.days_left < 3 ? ErrorOutlineIcon : cert.days_left < 14 ? WarningAmberIcon : null;
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {Icon && <Icon sx={{ fontSize: 18 }} aria-hidden />}
+      {formatDate(cert.not_after)}, {formatDaysLeft(cert.days_left)}
+    </span>
+  );
+}
+
+// Every section has the same shape: a heading with one action at its right,
+// facts below, and what the action answered under the facts.
 export function Overview() {
   const overview = useOverview();
   const testUpstream = useTestUpstream();
@@ -40,62 +57,67 @@ export function Overview() {
 
   if (overview.isPending) return <Loading label="Loading the overview…" />;
   if (overview.isError) return <Failure error={overview.error} onRetry={() => void overview.refetch()} />;
-  const data = overview.data;
-
-  const cert = data.certificate;
-  const expiresNode = (() => {
-    if (!cert.not_after) return 'Unknown';
-    const base = `${formatDateTime(cert.not_after)} (in ${cert.days_left} days)`;
-    if (cert.level === 'warn') return <><WarningAmberIcon sx={{ fontSize: 16 }} aria-hidden /> Soon: {base}</>;
-    if (cert.level === 'bad') return <><ErrorOutlineIcon sx={{ fontSize: 16 }} aria-hidden /> Expired or about to: {base}</>;
-    return base;
-  })();
+  const { counts_24h: counts, series, credentials, upstream, certificate: cert, client_settings: settings, version } = overview.data;
 
   return (
     <div>
-      <PageHeader title="Overview" description="The last 24 hours, and the state of the connection to your mail server." />
+      <PageHeader title="Overview" />
 
-      <div className="grid grid-cols-3 divide-x divide-hairline border-y border-hairline">
-        <CountCell status="sent" count={data.counts_24h.sent} />
-        <CountCell status="rejected" count={data.counts_24h.rejected} />
-        <CountCell status="failed" count={data.counts_24h.failed} />
-      </div>
+      <Section title="Last 24 hours" action={<Button component={Link} to="/messages" variant="outlined">View messages</Button>}>
+        <div className="grid grid-cols-3 divide-x divide-hairline border-y border-hairline">
+          {RESULTS.map((status) => <CountCell key={status} status={status} count={counts[status]} />)}
+        </div>
+        <div className="pt-6">
+          <HourBars series={series} />
+        </div>
+      </Section>
 
-      <div className="py-6">
-        <HourBars series={data.series} />
-      </div>
-
-      <Section title="Logins">
-        {data.credentials.total === 0 ? (
+      {credentials.total === 0 && (
+        <Section title="Logins">
           <Empty title="Create the first login" action={<Button component={Link} to="/logins/new" variant="contained">New login</Button>}>
             Each app or device gets its own username and password. Mail is forwarded through your upstream account.
           </Empty>
-        ) : (
-          <p>
-            {data.credentials.active} of {data.credentials.total} logins are turned on.{' '}
-            <Link to="/logins">Manage logins</Link>
-          </p>
-        )}
-      </Section>
+        </Section>
+      )}
 
-      <div className="lg:grid lg:grid-cols-3 lg:gap-8">
-        <Section title="Upstream">
+      <div className="lg:grid lg:grid-cols-2 lg:gap-x-12">
+        <Section title="Mail app settings" action={<CopyButton value={settings.hostname} label="Copy server" />}>
           <Facts
             items={[
-              { label: 'Server', value: <Mono>{data.upstream.addr}</Mono> },
-              { label: 'Encryption', value: TLS_WORD[data.upstream.tls] ?? data.upstream.tls },
-              { label: 'Signs in as', value: data.upstream.username ? <Mono>{data.upstream.username}</Mono> : 'No sign-in' },
-              ...(data.upstream.envelope_from ? [{ label: 'Envelope sender', value: <Mono>{data.upstream.envelope_from}</Mono> }] : []),
+              { label: 'Server', value: <Mono>{settings.hostname}</Mono> },
+              ...portFacts(settings),
+              { label: 'Sign-in', value: 'One login per app' },
             ]}
           />
-          <Button
-            variant="outlined"
-            className="mt-3"
-            loading={testUpstream.isPending}
-            onClick={() => testUpstream.mutate()}
-          >
-            Test connection
-          </Button>
+        </Section>
+
+        {credentials.total > 0 && (
+          <Section title="Logins" action={<Button component={Link} to="/logins" variant="outlined">Manage logins</Button>}>
+            <Facts
+              items={[
+                { label: 'Turned on', value: credentials.active },
+                { label: 'Turned off', value: credentials.total - credentials.active },
+              ]}
+            />
+          </Section>
+        )}
+
+        <Section
+          title="Upstream server"
+          action={
+            <Button variant="outlined" loading={testUpstream.isPending} onClick={() => testUpstream.mutate()}>
+              Test connection
+            </Button>
+          }
+        >
+          <Facts
+            items={[
+              { label: 'Server', value: <Mono>{upstream.addr}</Mono> },
+              { label: 'Encryption', value: TLS_WORD[upstream.tls] ?? upstream.tls },
+              { label: 'Username', value: upstream.username ? <Mono>{upstream.username}</Mono> : 'None' },
+              ...(upstream.envelope_from ? [{ label: 'Envelope sender', value: <Mono>{upstream.envelope_from}</Mono> }] : []),
+            ]}
+          />
           {testUpstream.data && (
             <Notice kind={testUpstream.data.ok ? 'success' : 'error'} className="mt-3">{testUpstream.data.message}</Notice>
           )}
@@ -106,62 +128,36 @@ export function Overview() {
           )}
         </Section>
 
-        <Section title="Certificate">
+        <Section
+          title="Certificate"
+          action={cert.acme && (
+            <Button variant="outlined" disabled={cert.acme.renewing} onClick={() => renewCertificate.mutate()}>
+              {cert.acme.renewing ? 'Renewing…' : 'Renew now'}
+            </Button>
+          )}
+        >
           <Facts
             items={[
-              { label: 'Source', value: cert.label },
+              { label: 'Issued by', value: cert.label },
               { label: 'Names', value: <Mono>{cert.names.join(', ')}</Mono> },
-              { label: 'Expires', value: expiresNode },
+              { label: 'Expires', value: <Expiry certificate={cert} /> },
               ...(cert.acme
                 ? [
-                  {
-                    label: 'Automatic renewal',
-                    value: cert.acme.next_check ? `On, next check ${formatDateTime(cert.acme.next_check)}` : 'On',
-                  },
+                  { label: 'Renewal', value: 'Automatic' },
+                  ...(cert.acme.next_check ? [{ label: 'Next check', value: formatDate(cert.acme.next_check) }] : []),
                 ]
                 : []),
             ]}
           />
-          {cert.acme && cert.acme.last_error && (
-            <Notice kind="error" className="mt-3">{cert.acme.last_error}</Notice>
+          {cert.acme?.last_error && <Notice kind="error" className="mt-3">{cert.acme.last_error}</Notice>}
+          {renewCertificate.isSuccess && (
+            <Notice kind="info" className="mt-3">Renewal started. This can take a few minutes.</Notice>
           )}
-          {cert.acme && (
-            <>
-              <Button
-                variant="outlined"
-                className="mt-3"
-                disabled={cert.acme.renewing}
-                onClick={() => renewCertificate.mutate()}
-              >
-                {cert.acme.renewing ? 'Renewal is running…' : 'Renew now'}
-              </Button>
-              {renewCertificate.isSuccess && (
-                <Notice kind="info" className="mt-3">Renewal started. This can take a few minutes.</Notice>
-              )}
-            </>
-          )}
-        </Section>
-
-        <Section title="Settings for mail clients">
-          <Facts
-            items={[
-              {
-                label: 'Server',
-                value: <span className="flex min-w-0 flex-wrap items-center gap-2"><Mono className="min-w-0">{data.client_settings.hostname}</Mono><CopyButton value={data.client_settings.hostname} label="Copy server" /></span>,
-              },
-              ...(data.client_settings.submission_port
-                ? [{ label: 'Port with STARTTLS', value: <Mono>{data.client_settings.submission_port}</Mono> }]
-                : []),
-              ...(data.client_settings.smtps_port
-                ? [{ label: 'Port with TLS', value: <Mono>{data.client_settings.smtps_port}</Mono> }]
-                : []),
-              { label: 'Username and password', value: 'The login you create for each app' },
-            ]}
-          />
+          {renewCertificate.isError && <Notice kind="error" className="mt-3">{renewCertificate.error.message}</Notice>}
         </Section>
       </div>
 
-      <p className="pt-6 text-sm text-muted">Version {data.version}</p>
+      <p className="pt-6 text-sm text-muted">Version {version}</p>
     </div>
   );
 }

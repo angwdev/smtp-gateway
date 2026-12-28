@@ -5,11 +5,14 @@ import (
 	"log/slog"
 	nethttp "net/http"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
+	"github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
 	apptoken "github.com/angwdev/smtp-gateway/internal/application/apitoken"
 	appaudit "github.com/angwdev/smtp-gateway/internal/application/audit"
@@ -43,6 +46,7 @@ type Deps struct {
 	Session     *handler.SessionHandler
 	Overview    *handler.OverviewHandler
 	System      *handler.SystemHandler
+	MCP         *handler.MCPHandler
 }
 
 const maxBodyBytes = 64 << 10
@@ -82,11 +86,11 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	// Login limiter is 10 requests/minute per IP; tell the client the
 	// matching worst-case wait instead of the generic default.
 	const loginRetryAfterSeconds = 60
-	auth := r.Group("", middleware.ErrorHandler(d.Log), middleware.RateLimit(d.AuthLimiter, loginRetryAfterSeconds))
-	auth.GET("/login", d.OIDC.Login)
-	auth.GET("/auth/callback", d.OIDC.Callback)
+	signIn := r.Group("", middleware.ErrorHandler(d.Log), middleware.RateLimit(d.AuthLimiter, loginRetryAfterSeconds))
+	signIn.GET("/login", d.OIDC.Login)
+	signIn.GET("/auth/callback", d.OIDC.Callback)
 
-	api := r.Group("/api/v1",
+	machine := []gin.HandlerFunc{
 		middleware.ErrorHandler(d.Log),
 		func(c *gin.Context) {
 			c.Header("Cache-Control", "no-store")
@@ -98,11 +102,17 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 		// default) already matches this limiter's refill rate closely
 		// enough that it is not worth a precise per-bucket calculation.
 		middleware.RateLimit(d.APILimiter, 1),
-	)
+	}
+	authenticate := middleware.Authenticate(d.Sessions, d.Tokens, d.Recorder, d.Fails, SessionCookieName(https))
+
+	registerMCP(r, &d, machine, authenticate)
+
+	api := r.Group("/api/v1", machine...)
 	api.GET("/openapi.yaml", d.System.OpenAPI)
+	api.GET("/openapi.json", d.System.OpenAPIJSON)
 
 	authed := api.Group("",
-		middleware.Authenticate(d.Sessions, d.Tokens, d.Recorder, d.Fails, SessionCookieName(https)),
+		authenticate,
 		middleware.AuditCalls(d.Recorder),
 	)
 	read := authed.Group("", middleware.RequireScope(apitoken.ScopeRead))
@@ -134,4 +144,35 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	})
 	r.NoRoute(middleware.ErrorHandler(d.Log), SPA(d.UI))
 	return r, nil
+}
+
+// resourceMetadataPath is where RFC 9728 puts the metadata of <origin>/mcp.
+const resourceMetadataPath = "/.well-known/oauth-protected-resource/mcp"
+
+// registerMCP adds the MCP endpoint with the sign-in methods of MCP_AUTH.
+func registerMCP(r *gin.Engine, d *Deps, chain []gin.HandlerFunc, apiToken gin.HandlerFunc) {
+	if len(d.Config.MCPAuth) == 0 {
+		return
+	}
+	var accessToken gin.HandlerFunc
+	if !slices.Contains(d.Config.MCPAuth, config.MCPAuthToken) {
+		apiToken = nil
+	}
+	mcp := r.Group("", chain...)
+	if slices.Contains(d.Config.MCPAuth, config.MCPAuthOAuth) {
+		accessToken = middleware.AuthenticateOAuth(d.OIDC, d.Recorder, d.Fails)
+		scopes := []string{middleware.OAuthScopeRead}
+		if d.Config.MCPOAuthScope == string(apitoken.ScopeWrite) {
+			scopes = append(scopes, middleware.OAuthScopeWrite)
+		}
+		mcp.GET(resourceMetadataPath, gin.WrapH(auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
+			Resource:               d.Config.MCPURL(),
+			ResourceName:           "SMTP Gateway",
+			AuthorizationServers:   []string{d.Config.OIDCIssuer},
+			ScopesSupported:        scopes,
+			BearerMethodsSupported: []string{"header"},
+		})))
+		mcp.Use(middleware.Challenge(d.Config.PublicURL.String() + resourceMetadataPath))
+	}
+	mcp.POST("/mcp", middleware.RequireBearer(), middleware.BearerKind(apiToken, accessToken), d.MCP.Serve)
 }

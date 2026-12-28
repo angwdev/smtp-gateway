@@ -44,14 +44,21 @@ describe('Overview', () => {
     renderApp('/', { 'GET /session': [200, SESSION], 'GET /overview': [200, overview({ certificate: { ...overview().certificate, acme: null } })] });
     await screen.findByText("Let's Encrypt via Cloudflare DNS");
     expect(screen.queryByRole('button', { name: 'Renew now' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Automatic renewal')).not.toBeInTheDocument();
+    expect(screen.queryByText('Renewal')).not.toBeInTheDocument();
   });
 
   it('hides the port rows when they are empty', async () => {
     renderApp('/', { 'GET /session': [200, SESSION], 'GET /overview': [200, overview({ client_settings: { hostname: 'smtp.example.com', submission_port: '', smtps_port: '' } })] });
-    await screen.findByText('Settings for mail clients');
-    expect(screen.queryByText('Port with STARTTLS')).not.toBeInTheDocument();
-    expect(screen.queryByText('Port with TLS')).not.toBeInTheDocument();
+    await screen.findByText('Mail app settings');
+    expect(screen.queryByText('STARTTLS port')).not.toBeInTheDocument();
+    expect(screen.queryByText('TLS port')).not.toBeInTheDocument();
+  });
+
+  it('says how long a self-signed certificate lasts without calling it soon', async () => {
+    const certificate = { ...overview().certificate, source: 'self-signed', label: 'Self-signed', not_after: '2036-12-01T12:00:00Z', days_left: 3600, level: 'warn', acme: null };
+    renderApp('/', { 'GET /session': [200, SESSION], 'GET /overview': [200, overview({ certificate })] });
+    expect(await screen.findByText(/1 Dec 2036, 3,600 days left/)).toBeInTheDocument();
+    expect(screen.queryByText(/Soon/)).not.toBeInTheDocument();
   });
 
   it('shows the empty logins state when there are none', async () => {

@@ -57,7 +57,8 @@ flowchart LR
   It is checked against both the envelope `MAIL FROM` and the `From:` header, so a
   login can't spoof another sender.
 - **Rate limit per credential** (messages per hour).
-- **Brute-force lockout** per client IP.
+- **Brute-force lockout** per client IP, and a limit on open connections (300 per
+  listener, 100 per address).
 - **TLS**: STARTTLS on 587 and implicit TLS (SMTPS) on 465. The certificate can be
   **issued automatically with ACME** ([lego](https://go-acme.github.io/lego/), DNS-01
   via Cloudflare or AWS Route 53), come from your own files (re-read when renewed),
@@ -71,7 +72,10 @@ flowchart LR
   failed API tokens, are logged too.
 - **HTTP API**: everything the panel can do is also available as a versioned JSON
   API under `/api/v1`, authenticated with a bearer token you create in the panel,
-  scoped to read-only or read/write. Every call is audited.
+  scoped to read-only or read/write. Every call is audited. The panel has a docs page
+  for it.
+- **MCP server** at `/mcp`: let an AI assistant look up messages, logins and audit
+  events with the same tokens. It never sees a password.
 - **Panel**: OIDC (authorization code + PKCE) with any provider (Authentik,
   Authelia, Keycloak, Zitadel, Pocket ID, Kanidm, Google, Entra ID…). You can limit
   access by e-mail, by domain or by group. It has CSRF protection, a strict CSP and
@@ -258,6 +262,8 @@ Variables that hold secrets (`UPSTREAM_PASSWORD`, `OIDC_CLIENT_SECRET`,
 | `OIDC_ALLOW_UNVERIFIED_EMAIL` | `false` | Also accept listed e-mails sent with `email_verified: false`; only safe if users can't edit their e-mail |
 | `OIDC_ALLOWED_GROUPS` | | Matched against `OIDC_GROUPS_CLAIM` (default `groups`) |
 | `SESSION_TTL` | `8h` | |
+| `MCP_AUTH` | `token` | How AI assistants may sign in to `/mcp`: `token`, `oauth` or both (empty = off) |
+| `MCP_OAUTH_SCOPE` | `read` | The most an OAuth sign-in may do: `read` or `write` |
 | `SESSION_SECRET` | auto | Generated and stored in the database if unset |
 | `WEB_TRUSTED_PROXIES` | | Reverse proxies whose `X-Forwarded-For` is trusted (IPs or CIDRs); see "Behind a reverse proxy" below |
 | `LOG_RETENTION_DAYS` | `30` | For the message and audit logs |
@@ -317,8 +323,9 @@ sequenceDiagram
 ## HTTP API
 
 Everything the panel's UI can do is also available as a versioned JSON API under
-`/api/v1`. The OpenAPI document is served at `/api/v1/openapi.yaml` (also in the
-repo at [`api/openapi.yaml`](api/openapi.yaml)).
+`/api/v1`. The panel's *API docs* page lists every endpoint with its fields and an
+example. The same OpenAPI 3.1 document is served at `/api/v1/openapi.json` and
+`/api/v1/openapi.yaml` (in the repo: [`api/openapi.yaml`](api/openapi.yaml)).
 
 1. **Create a token** in the panel: *API tokens* → *New token*, choose a name and a
    scope, and copy the value shown — it starts with `sgw_` and is shown exactly
@@ -371,6 +378,91 @@ mint itself a replacement.
 `code` is one of `VALIDATION_ERROR` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403),
 `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `CONFLICT` (409), `RATE_LIMITED`
 (429) or `INTERNAL_ERROR` (500).
+
+## MCP server
+
+`POST /mcp` speaks the [Model Context Protocol](https://modelcontextprotocol.io)
+(Streamable HTTP, stateless, JSON answers). `MCP_AUTH` lists how clients may sign in.
+Both ways can be on together, and a panel session is never accepted:
+
+| `MCP_AUTH` | For | Who it is in the audit log |
+|---|---|---|
+| `token` (default) | Clients that let you set a header; scripts | The API token's name |
+| `oauth` | Clients that open a sign-in page, such as Claude and ChatGPT | The person's e-mail |
+| `token,oauth` | Both | |
+| *(empty)* | Turns `/mcp` off | |
+
+With an API token, most clients name the settings like this:
+
+```json
+{
+  "mcpServers": {
+    "smtp-gateway": {
+      "type": "http",
+      "url": "https://smtp-panel.example.com/mcp",
+      "headers": { "Authorization": "Bearer YOUR_TOKEN" }
+    }
+  }
+}
+```
+
+| Tool | Token | What it does |
+|---|---|---|
+| `get_overview` | `read` | Counts of the last 24 hours, upstream server, certificate, mail app settings |
+| `list_messages`, `get_message` | `read` | The message log, and one message with its headers |
+| `list_logins` | `read` | Every login, without passwords |
+| `list_audit_events` | `read` | Who changed what, when and from where |
+| `set_login_enabled` | `write` | Turns a login on or off |
+| `test_upstream` | `write` | Connects and signs in to the upstream server |
+
+A `read` token or sign-in does not see the last two. Creating a login, replacing its password and
+deleting it are left out on purpose: a password must not end up in a chat history.
+Subjects, addresses, headers and server replies are written by outsiders and can hold
+text meant to steer an assistant. Prefer a `read` token, and know that this data goes
+to whoever runs the model. Every tool call is written to the audit log.
+
+### OAuth sign-in
+
+The gateway accepts access tokens from the panel's own identity provider
+(`OIDC_ISSUER`) and publishes the metadata clients need to find it (RFC 9728). A token
+is accepted only when all of this holds:
+
+- it was issued for `PUBLIC_URL` + `/mcp` (the `aud` claim), so tokens of other
+  applications are useless here;
+- the person passes `OIDC_ALLOWED_EMAILS` / `OIDC_ALLOWED_GROUPS`, as in the panel. The
+  access token itself must carry those claims;
+- it has the scope `smtp-gateway:read` or `smtp-gateway:write`.
+
+`MCP_OAUTH_SCOPE` is the most a sign-in can do. It is `read` by default, even for a token
+that was granted more. OAuth tokens work on `/mcp` only, not on `/api/v1`. Someone removed
+from the provider loses access when their current access token expires (5 minutes by
+default in Keycloak).
+
+Setup, tested with Keycloak 26.8:
+
+1. *Client scopes* → create `smtp-gateway:read`, and `smtp-gateway:write` if you want it.
+   Turn on *Include in token scope* and *Display on consent screen*.
+2. In each of them, *Mappers* → *Configure a new mapper* → *Audience*. Set *Included
+   Custom Audience* to `https://smtp-panel.example.com/mcp` and turn on *Add to access
+   token*.
+3. *Clients* → create `smtp-gateway-mcp`: *Client authentication* off, *Standard flow*
+   only, *PKCE method* `S256`, *Consent required* on. Add the scopes above as *Optional*.
+4. Add the redirect URI of each assistant you use:
+   - Claude Code: `http://localhost:8085/callback`
+   - Claude (web and desktop): `https://claude.ai/api/mcp/auth_callback`
+   - ChatGPT: the callback URL it shows, under *User-Defined OAuth Client*
+5. Set `MCP_AUTH=token,oauth` and restart the gateway.
+
+Then give the client ID to the assistant. For Claude Code:
+
+```sh
+claude mcp add --transport http --client-id smtp-gateway-mcp --callback-port 8085 \
+  smtp-gateway https://smtp-panel.example.com/mcp
+claude mcp login smtp-gateway
+```
+
+Hosted assistants (Claude on the web, ChatGPT) call from their own servers, so `/mcp` and
+the identity provider must be reachable from the internet.
 
 ## What is logged
 

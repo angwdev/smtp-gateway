@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **Allowed senders could be bypassed.** A login limited to certain senders could
+  send any `From:` header by placing it after a malformed header line, after the
+  first 64 KB of headers, or by writing `From :` with a space. Such messages are
+  now refused with 550. Logins without a sender list are not affected.
+- **Open connections are limited** to 300 per SMTP listener and 100 per client
+  address. Idle connections need no login, and enough of them could exhaust the
+  container's memory.
+- Updated go-smtp, go-jose and x/net, which fixes GO-2026-7029 (unbounded memory
+  through `BDAT`, for a client with a valid login), GO-2026-6810 and GO-2026-7051.
+
+### Added
+
+- **MCP server** at `/mcp`, so an AI assistant can look at messages, logins and the
+  audit log with an API token. A `write` token can also turn a login on or off and
+  test the upstream server. Passwords are never returned.
+- **OAuth sign-in for MCP**, next to API tokens. `MCP_AUTH` turns on `token`, `oauth`,
+  both or neither, and `MCP_OAUTH_SCOPE` limits what a sign-in can do (read-only by
+  default). It uses the panel's identity provider and its list of allowed people.
+- **API docs** page in the panel, built from the OpenAPI document.
+- `GET /api/v1/openapi.json`, the OpenAPI document as JSON.
+
+### Changed
+
+- **Overview** is ordered by what is looked up most, with one action per section in
+  the same place, and values no longer break in narrow columns.
+- The OpenAPI document is valid 3.1 (`nullable` is gone) and has operation ids, tags,
+  descriptions, examples, error responses and the scope each operation needs
+  (`x-scope`). Tests compare it with the encoded types and the enforced scopes.
+- 401 answers carry `WWW-Authenticate: Bearer`.
+- All Go and UI packages and build tools updated. TypeScript stays on 6.0 until
+  typescript-eslint supports 7.
+
+### Fixed
+
+- The Overview called a self-signed certificate's expiry "Soon" even years ahead.
+- A focus frame was drawn around the whole page after every navigation.
+
 ## 0.2.0
 
 ### Added
