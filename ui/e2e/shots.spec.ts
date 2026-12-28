@@ -167,6 +167,16 @@ test.describe('states of the agent pages', () => {
         await page.screenshot({ path: `shots-out/mcp-docs-open-${at}.png`, fullPage: true });
       });
 
+      test(`mcp-docs-token-only-${at}`, async ({ page }) => {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.addInitScript((mode) => localStorage.setItem('mui-mode', mode), theme);
+        await mockApi(page, { mcpAuth: ['token'] });
+        await page.goto('/mcp-docs');
+        await expect(page.getByRole('link', { name: 'Setup steps' })).toBeVisible();
+        await checkPage(page, `mcp-docs-token-only-${at}`, viewport);
+        await page.screenshot({ path: `shots-out/mcp-docs-token-only-${at}.png`, fullPage: true });
+      });
+
       test(`tokens-agent-${at}`, async ({ page }) => {
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
         await page.addInitScript((mode) => localStorage.setItem('mui-mode', mode), theme);

@@ -65,21 +65,29 @@ export function McpDocs() {
               ]}
             />
             <p className="mt-4 max-w-prose text-ink2">Setting names differ a little between apps; these are the most common forms.</p>
-            {token && (
+            <h3 className="mt-6 font-semibold">Use an API token</h3>
+            {token ? (
               <>
-                <h3 className="mt-6 font-semibold">Use an API token</h3>
                 <p className="mt-1 max-w-prose text-ink2">For apps that let you set a header.</p>
                 <CodeBlock code={config({ url, headers: { Authorization: 'Bearer YOUR_TOKEN' } })} label="MCP configuration with a token" copyLabel="Copy configuration" />
               </>
+            ) : (
+              <p className="mt-1 max-w-prose text-ink2">Turned off on this gateway. To turn it on, add <Mono>token</Mono> to <Mono>MCP_AUTH</Mono>.</p>
             )}
-            {oauth && (
+            <h3 className="mt-6 font-semibold">Sign in with your account (OAuth)</h3>
+            <p className="mt-1 max-w-prose text-ink2">
+              For apps that open a sign-in page, such as Claude and ChatGPT. It is the same sign-in as this panel, for the same people.
+            </p>
+            {oauth ? (
               <>
-                <h3 className="mt-6 font-semibold">Sign in with your account</h3>
-                <p className="mt-1 max-w-prose text-ink2">
-                  The app opens the same sign-in page as this panel. If it asks for a client ID, use the one registered for it at your identity provider.
-                </p>
+                <p className="mt-1 max-w-prose text-ink2">If the app asks for a client ID, use the one registered for it at your identity provider.</p>
                 <CodeBlock code={config({ url })} label="MCP configuration with your account" copyLabel="Copy configuration" />
               </>
+            ) : (
+              <p className="mt-1 max-w-prose text-ink2">
+                Turned off on this gateway. To turn it on, register the app at your identity provider and add <Mono>oauth</Mono> to <Mono>MCP_AUTH</Mono>.{' '}
+                <a className="text-accent underline underline-offset-2" href="https://github.com/angwdev/smtp-gateway#oauth-sign-in">Setup steps</a>
+              </p>
             )}
           </>
         )}

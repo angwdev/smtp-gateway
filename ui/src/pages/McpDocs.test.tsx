@@ -28,10 +28,19 @@ describe('MCP docs', () => {
     expect(screen.getByText('It takes no input.')).toBeInTheDocument();
   });
 
-  it('shows only the sign-in methods that are turned on', async () => {
+  it('says how to turn on a sign-in method that is off', async () => {
     renderApp('/mcp-docs', routes(['token']));
     expect(await screen.findByRole('region', { name: 'MCP configuration with a token' })).toHaveTextContent('Authorization');
-    expect(screen.queryByText('Sign in with your account')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sign in with your account (OAuth)' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Setup steps' })).toHaveAttribute('href', expect.stringContaining('#oauth-sign-in'));
+    expect(screen.queryByRole('region', { name: 'MCP configuration with your account' })).not.toBeInTheDocument();
+  });
+
+  it('does the same when only the account sign-in is on', async () => {
+    renderApp('/mcp-docs', routes(['oauth']));
+    expect(await screen.findByRole('region', { name: 'MCP configuration with your account' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'MCP configuration with a token' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Turned off on this gateway/)).toHaveTextContent('add token to MCP_AUTH');
   });
 
   it('shows the account sign-in next to the token', async () => {
